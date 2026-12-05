@@ -1,0 +1,163 @@
+.deployment-setup {
+  display: grid;
+  gap: 16px;
+}
+
+.deployment-intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.deployment-intro h2,
+.deployment-env h3 {
+  margin: 6px 0;
+  font-family: Georgia, serif;
+}
+
+.deployment-intro p,
+.deployment-env p,
+.deployment-env li {
+  color: var(--muted);
+}
+
+.deployment-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.deployment-status-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  background: rgba(9, 11, 22, 0.62);
+}
+
+.deployment-status-card > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deployment-status-card h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.deployment-status {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.deployment-status.connected,
+.deployment-status.applied,
+.deployment-status.configured {
+  border-color: rgba(99, 220, 202, 0.4);
+  color: #76daca;
+}
+
+.deployment-status.unreachable,
+.deployment-status.missing,
+.deployment-status.pending,
+.deployment-status.owner-action-required,
+.deployment-status.not-integrated {
+  border-color: rgba(238, 135, 158, 0.4);
+  color: #ef9eb1;
+}
+
+.deployment-status.local-demo {
+  border-color: rgba(224, 181, 99, 0.4);
+  color: #e0b563;
+}
+
+.deployment-status-detail {
+  overflow-wrap: anywhere;
+}
+
+.deployment-status-detail p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.deployment-status-detail code,
+.deployment-env code {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 5px;
+  color: #d7d9e7;
+  font-size: 11px;
+}
+
+.deployment-env {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.deployment-env ul {
+  padding-left: 20px;
+  line-height: 1.9;
+}
+
+.deployment-commands {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: rgba(9, 11, 22, 0.62);
+}
+
+.deployment-commands small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.deployment-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.deployment-actions button {
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 14px;
+  background: linear-gradient(135deg, #55cdb8, #8a73ef);
+  color: white;
+}
+
+.deployment-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.deployment-actions span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .deployment-status-grid,
+  .deployment-env {
+    grid-template-columns: 1fr;
+  }
+}

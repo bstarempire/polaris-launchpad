@@ -4,14 +4,25 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "start:local": "node scripts/start-local.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:generate": "node scripts/prisma.mjs generate",
+    "db:validate": "node scripts/prisma.mjs validate",
+    "db:migrate:dev": "node scripts/prisma.mjs migrate dev",
+    "db:migrate:deploy": "node scripts/prisma.mjs migrate deploy",
+    "db:migrate:status": "node scripts/prisma.mjs migrate status"
   },
   "dependencies": {
+    "@ammora-protocol/sdk": "0.3.9",
+    "@next/env": "16.4.6",
+    "@prisma/client": "6.19.3",
+    "lightweight-charts": "5.3.0",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "viem": "2.58.8"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -19,6 +30,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "prisma": "6.19.3",
     "typescript": "^5"
   }
 }

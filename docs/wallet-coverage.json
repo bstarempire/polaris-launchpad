@@ -1,0 +1,14 @@
+{
+  "status":"IMPLEMENTED_NOT_LIVE_SESSION_VERIFIED",
+  "mode":"LIVE",
+  "chain":{"id":91342,"name":"GIWA Sepolia","rpc":"https://sepolia-rpc.giwa.io","rpcSource":"giwaSepoliaPermissionless SDK profile","explorer":"https://sepolia-explorer.giwa.io"},
+  "providerDiscovery":["EIP-6963","window.ethereum fallback"],
+  "connection":"eth_requestAccounts after user action",
+  "authorizedReconnect":"eth_accounts",
+  "accountEvents":["accountsChanged","chainChanged","disconnect notification"],
+  "balances":["native ETH","SDK profile wrapped-native WETH at 0x4200000000000000000000000000000000000006 (18 decimals)"],
+  "balanceRpcVerification":{"status":"PASSED_THIS_RUN","chainId":91342,"blockNumber":"43033580","wethHasBytecode":true,"wethDecimals":18},
+  "browserVerification":"BLOCKED by unavailable injected wallet in current browser session",
+  "observedResult":"Connect wallet no longer shows the demo-only message",
+  "remaining":["real MetaMask/Rabby session","wrong-network switch approval","account and chain change confirmation"]
+}

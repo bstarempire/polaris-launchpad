@@ -1,0 +1,121 @@
+{
+  "run": {
+    "date": "2026-12-04",
+    "viewports": ["desktop", "mobile"],
+    "journeysAttempted": 12,
+    "endToEndPassed": 0,
+    "partialEvidence": 6,
+    "blocked": 6,
+    "interpretation": "Every journey was attempted in both viewports. Partial evidence means some screens or substeps were verified, but the journey did not reach its intended end state."
+  },
+  "journeys": [
+    {
+      "id": "visitor-research-trade",
+      "routeFamilies": ["/", "/launches", "/launch/[chainId]/[token]"],
+      "result": "BLOCKED",
+      "partialEvidence": true,
+      "verifiedSubsteps": ["Discover and token detail routes render in desktop and mobile.", "DEMO mode remains available."],
+      "blocker": "Live launch-index verification timed out previously; no connected-wallet trade or receipt was exercised.",
+      "screenshots": ["screenshots/journey-visitor-mobile.png", "screenshots/launches.png", "screenshots/token-detail.png"]
+    },
+    {
+      "id": "watchlist-save-remove",
+      "routeFamilies": ["/watchlist", "/launch/[chainId]/[token]"],
+      "result": "BLOCKED",
+      "partialEvidence": false,
+      "verifiedSubsteps": ["Watchlist route renders in desktop and mobile."],
+      "blocker": "Save/remove and reload-persistence actions do not complete the intended workflow.",
+      "screenshots": ["screenshots/journey-watchlist-mobile.png", "screenshots/watchlist.png"]
+    },
+    {
+      "id": "creator-profile-navigation",
+      "routeFamilies": ["/creator", "/profile/[chainId]/[address]", "/creator/[chainId]/[token]"],
+      "result": "BLOCKED",
+      "partialEvidence": true,
+      "verifiedSubsteps": ["Creator and profile routes render in desktop and mobile.", "The sample profile is directly reachable."],
+      "blocker": "Creator-to-profile contextual navigation is incomplete.",
+      "screenshots": ["screenshots/journey-creator-profile-mobile.png", "screenshots/creator.png", "screenshots/profile.png"]
+    },
+    {
+      "id": "create-and-result",
+      "routeFamilies": ["/create", "/create/result/[chainId]/[hash]"],
+      "result": "BLOCKED",
+      "partialEvidence": true,
+      "verifiedSubsteps": ["Draft resumes at the Policy step with the entered token name.", "Create and result routes render in desktop and mobile."],
+      "blocker": "No real launch transaction was submitted and the result page is a fixture, not a receipt.",
+      "screenshots": ["screenshots/journey-create-mobile.png", "screenshots/create.png", "screenshots/create-result.png"]
+    },
+    {
+      "id": "graduation-and-revenue-recovery",
+      "routeFamilies": ["/operator", "/creator/[chainId]/[token]", "/revenue"],
+      "result": "BLOCKED",
+      "partialEvidence": false,
+      "verifiedSubsteps": ["Operator, creator-manager, and revenue routes render in desktop and mobile.", "Legacy Config #6 remains quarantined in the preview."],
+      "blocker": "No wallet-signed, active 6.5 WETH Config registration or recovery transaction has been exercised.",
+      "screenshots": ["screenshots/journey-graduation-mobile.png", "screenshots/operator.png", "screenshots/revenue.png"]
+    },
+    {
+      "id": "vesting-claim",
+      "routeFamilies": ["/vesting", "/vesting/[chainId]/[lock]"],
+      "result": "BLOCKED",
+      "partialEvidence": false,
+      "verifiedSubsteps": ["Vesting list and detail routes render in desktop and mobile."],
+      "blocker": "A recipient wallet claim and receipt confirmation were not completed.",
+      "screenshots": ["screenshots/journey-vesting-mobile.png", "screenshots/vesting.png", "screenshots/vesting-detail.png"]
+    },
+    {
+      "id": "liquidity-exit",
+      "routeFamilies": ["/liquidity", "/liquidity/[chainId]/[model]/[positionKey]"],
+      "result": "BLOCKED",
+      "partialEvidence": false,
+      "verifiedSubsteps": ["Liquidity list and detail routes render in desktop and mobile."],
+      "blocker": "No wallet-signed liquidity exit or settlement was completed.",
+      "screenshots": ["screenshots/journey-liquidity-mobile.png", "screenshots/liquidity.png", "screenshots/liquidity-detail.png"]
+    },
+    {
+      "id": "earn-position-exit",
+      "routeFamilies": ["/earn", "/earn/[module]/[chainId]/[contract]"],
+      "result": "BLOCKED",
+      "partialEvidence": false,
+      "verifiedSubsteps": ["Earn list and detail routes render in desktop and mobile."],
+      "blocker": "No live earn position exit or receipt was completed.",
+      "screenshots": ["screenshots/journey-earn-mobile.png", "screenshots/earn.png", "screenshots/earn-detail.png"]
+    },
+    {
+      "id": "operator-deployment-and-support",
+      "routeFamilies": ["/operator", "/help"],
+      "result": "BLOCKED",
+      "partialEvidence": true,
+      "verifiedSubsteps": ["Read-only Deployment readiness check works.", "Local health returns 200 in DEMO mode.", "Help route renders in both viewports."],
+      "blocker": "No Supabase project/URLs, connected Vercel runner, production persistence adapters, or support execution are configured.",
+      "screenshots": ["screenshots/journey-operator-mobile.png", "screenshots/operator-deployment.png", "screenshots/help.png"]
+    },
+    {
+      "id": "settings-and-help",
+      "routeFamilies": ["/settings", "/help"],
+      "result": "BLOCKED",
+      "partialEvidence": true,
+      "verifiedSubsteps": ["Settings and Help routes render in desktop and mobile."],
+      "blocker": "The complete settings persistence and support workflow is not verified.",
+      "screenshots": ["screenshots/journey-settings-mobile.png", "screenshots/settings.png", "screenshots/help.png"]
+    },
+    {
+      "id": "terminal-lifecycle",
+      "routeFamilies": ["/terminal", "/launch/[chainId]/[token]"],
+      "result": "BLOCKED",
+      "partialEvidence": true,
+      "verifiedSubsteps": ["Terminal and token-detail routes render in desktop and mobile.", "DEMO lifecycle preview is available."],
+      "blocker": "A complete live lifecycle using an enabled Config, connected wallet, and confirmed transaction was not exercised.",
+      "screenshots": ["screenshots/journey-terminal-mobile.png", "screenshots/terminal.png", "screenshots/token-detail.png"]
+    },
+    {
+      "id": "rewards-claim",
+      "routeFamilies": ["/rewards"],
+      "result": "BLOCKED",
+      "partialEvidence": false,
+      "verifiedSubsteps": ["Rewards route renders in desktop and mobile."],
+      "blocker": "No funded/active rewards claim and receipt flow was verified.",
+      "screenshots": ["screenshots/journey-rewards-mobile.png", "screenshots/rewards.png"]
+    }
+  ]
+}

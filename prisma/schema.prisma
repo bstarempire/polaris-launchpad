@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Launch {
+  chainId       Int
+  tokenAddress  String   @db.VarChar(42)
+  creatorAddress String? @db.VarChar(42)
+  metadata      Json
+  indexedAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([chainId, tokenAddress])
+  @@index([creatorAddress, indexedAt])
+}
+
+model TransactionJournal {
+  chainId         Int
+  transactionHash String    @db.VarChar(66)
+  walletAddress   String?   @db.VarChar(42)
+  action          String    @db.VarChar(40)
+  status          String    @db.VarChar(24)
+  request         Json?
+  receipt         Json?
+  submittedAt     DateTime  @default(now()) @db.Timestamptz(3)
+  settledAt       DateTime? @db.Timestamptz(3)
+
+  @@id([chainId, transactionHash])
+  @@index([walletAddress, submittedAt])
+}
+
+model OperatorPolicyReview {
+  id              String   @id @default(cuid())
+  chainId         Int
+  reviewerAddress String   @db.VarChar(42)
+  scope           String   @db.VarChar(64)
+  terms           Json
+  reviewedAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([chainId, reviewerAddress, reviewedAt])
+}
+
+model DeploymentJob {
+  id              String   @id @default(cuid())
+  idempotencyKey  String   @unique @db.VarChar(128)
+  provider        String   @db.VarChar(32)
+  environment     String   @db.VarChar(16)
+  status          String   @db.VarChar(24)
+  sourceRevision  String?
+  targetUrl       String?
+  errorCode       String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([environment, status, createdAt])
+}

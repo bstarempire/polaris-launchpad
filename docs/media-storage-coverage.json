@@ -1,0 +1,18 @@
+{
+  "status":"PARTIAL_THIS_RUN",
+  "provider":"Cloudinary",
+  "environmentVariables":[
+    "CLOUDINARY_CLOUD_NAME",
+    "CLOUDINARY_API_KEY",
+    "CLOUDINARY_API_SECRET"
+  ],
+  "selection":"Operator Storage tab implemented",
+  "testConnection":"Implemented",
+  "missingCredentialsResult":"PASSED_THIS_RUN",
+  "testConnectionResult":"PASSED_THIS_RUN",
+  "cloudNameVerified":true,
+  "realUploadReadback":"BLOCKED_BY_CONFIGURATION",
+  "secretLocation":"Server-side .env.local only",
+  "browserSecretExposure":"Not implemented",
+  "supportedNextStep":"Set the variables in .env.local and restart the stack"
+}

@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Polaris
 
-## Getting Started
+Polaris is a complete local launchpad UI and integration scaffold in an Aurora Glass theme.
 
-First, run the development server:
+## Run
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Node 24 or newer is recommended.
+
+```text
+npm run start:local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The local preview is http://127.0.0.1:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Health
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+http://127.0.0.1:3000/api/health
 
-## Learn More
+## Build
 
-To learn more about Next.js, take a look at the following resources:
+```text
+npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The committed lockfile is used for reproducible installation. Live Ammora writes, wallet transactions, Advanced Charts assets, external storage and remote deployment require separately authenticated setup. DEMO and live identities are intentionally separated.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Supabase PostgreSQL and Vercel preparation
 
-## Deploy on Vercel
+The Prisma schema and initial PostgreSQL migration are in `prisma/`. Local DEMO mode remains available without database credentials and continues using its existing browser/local-file storage. The schema is a persistence foundation; current app records are not yet migrated to Prisma.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+For Vercel, add these server-only variables under Project Settings → Environment Variables:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```text
+DATABASE_URL=Supabase transaction-pooler connection string
+DIRECT_URL=Supabase direct/session connection string
+```
+
+Use the pooler URL for `DATABASE_URL` (Supabase pooler connection strings commonly include `pgbouncer=true`) and the direct/session URL for `DIRECT_URL`, which Prisma uses for migrations. Do not commit credentials or add a `NEXT_PUBLIC_` prefix.
+
+If Cloudinary is selected for media storage, also add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. These are optional when another storage provider is selected.
+
+Database commands:
+
+```text
+npm run db:generate
+npm run db:validate
+npm run db:migrate:status
+npm run db:migrate:deploy
+```
+
+The migration command is explicit and is not run during app startup or build. Read [docs/deployment.md](./docs/deployment.md) for deployment blockers and readiness details. The Operator → Deployment screen performs read-only configuration, connectivity, and migration checks; it does not provision or publish.
+
+## Cloudinary storage setup
+
+Copy `.env.example` to `.env.local` and set these server-only variables:
+
+```text
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+```
+
+Never prefix these values with `NEXT_PUBLIC_`. Restart `npm run start:local` after changing `.env.local`. In **Operator → Storage**, select Cloudinary and use **Test connection**. The result validates the Cloudinary account; it does not publish a token or upload an image.

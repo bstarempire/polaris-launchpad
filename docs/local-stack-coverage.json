@@ -1,0 +1,41 @@
+{
+  "state":"LOCAL_REVIEW_READY",
+  "frontend":"http://127.0.0.1:3000",
+  "health":"http://127.0.0.1:3000/api/health",
+  "build":"PASSED_THIS_RUN",
+  "typecheck":"PASSED_THIS_RUN",
+  "targetedLint":"PASSED_THIS_RUN",
+  "prismaSchema":"PASSED_THIS_RUN",
+  "server":"PASSED_THIS_RUN",
+  "healthCheck":"PASSED_THIS_RUN",
+  "discoveryBrowser":"PASSED_THIS_RUN",
+  "detailBrowser":"PASSED_THIS_RUN",
+  "database":"local DEMO JSON ready; Supabase URLs absent",
+  "storage":"local-filesystem-ready; Cloudinary variables detected, readiness check does not test connection",
+  "worker":"not-required",
+  "draftPersistence":"local-browser-storage implemented",
+  "scenarioPersistence":"local-browser-storage implemented",
+  "routeCoverage":{
+    "routeFamilies":27,
+    "desktop":"PASSED_THIS_RUN",
+    "mobile":"PASSED_THIS_RUN",
+    "menuLinks":26,
+    "missingRouteFamilies":0
+  },
+  "journeyCoverage":{
+    "attempted":12,
+    "endToEndPassed":0,
+    "partialEvidence":6,
+    "blocked":6,
+    "report":"journey-coverage.json"
+  },
+  "deploymentReadiness":{
+    "target":"Vercel + Supabase PostgreSQL",
+    "database":"BLOCKED: no database URLs",
+    "migration":"BLOCKED: not run without remote database credentials",
+    "cloudinary":"CONFIGURED: variables present; connection check not run in this deployment check",
+    "vercel":"BLOCKED: no project or authenticated runner",
+    "persistenceAdapters":"BLOCKED: Prisma schema prepared, application adapters not integrated"
+  },
+  "blocked":["live Ammora RPC/configuration","authenticated wallet","Cloudinary upload/readback integration","remote deployment project and credentials","production persistence adapters","end-to-end journey completion"]
+}
