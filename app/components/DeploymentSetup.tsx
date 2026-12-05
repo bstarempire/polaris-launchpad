@@ -20,7 +20,7 @@ type Readiness = {
     missing: string[];
     connection: "not-tested";
   };
-  hosting: { connected: boolean; status: string; message: string };
+  hosting: { connected: boolean; status: string; message: string; url?: string };
   persistence: { status: string; message: string };
   checkedAt: string;
 };
@@ -131,7 +131,7 @@ export default function DeploymentSetup() {
             services, apply migrations, or publish the app.
           </p>
         </div>
-        <span className="role-badge">Mode: DEMO</span>
+        <span className="role-badge">Mode: LIVE</span>
       </div>
 
       <div className="deployment-status-grid" aria-live="polite">
@@ -140,8 +140,8 @@ export default function DeploymentSetup() {
             <>
               {databaseStatus === "local-demo" ? (
                 <p>
-                  No database URL is set. Local DEMO continues on its existing
-                  JSON/browser storage path.
+                  No database URL is set. This local preview does not represent
+                  production persistence.
                 </p>
               ) : (
                 <>
@@ -212,19 +212,22 @@ export default function DeploymentSetup() {
           )}
         </StatusCard>
 
-        <StatusCard title="Vercel deployment" status="owner-action-required">
+        <StatusCard title="Vercel deployment" status={readiness?.hosting.status ?? "checking"}>
           <p>{readiness?.hosting.message ?? "Checking deployment setup…"}</p>
-          <p>
-            No Vercel account action or deployment has been run from this
-            workspace.
-          </p>
+          {readiness?.hosting.url && (
+            <p>
+              <a href={readiness.hosting.url} target="_blank" rel="noreferrer">
+                Open live deployment
+              </a>
+            </p>
+          )}
         </StatusCard>
 
-        <StatusCard title="Application persistence" status="not-integrated">
+        <StatusCard title="Application persistence" status={readiness?.persistence.status ?? "checking"}>
           <p>{readiness?.persistence.message ?? "Checking persistence setup…"}</p>
           <p>
-            The database schema is a foundation; it does not yet replace
-            browser storage or local JSON.
+            Browser storage is limited to local preferences and drafts; the
+            production server does not write JSON files.
           </p>
         </StatusCard>
       </div>
@@ -285,11 +288,10 @@ export default function DeploymentSetup() {
       )}
 
       <div className="storage-test setup-required" role="status">
-        <b>Final Deploy is not available yet</b>
+        <b>Vercel auto-deployment</b>
         <p>
-          The Vercel project, authenticated deployment runner, production data
-          adapters, and remote credentials are not connected. No deploy control
-          is shown until it can execute a real, owner-authorized workflow.
+          The live deployment is connected to this repository. Pushing a
+          verified commit to the deployment branch triggers Vercel redeployment.
         </p>
       </div>
     </section>

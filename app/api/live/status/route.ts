@@ -1,18 +1,14 @@
 import { NextResponse } from "next/server";
-import { createPublicClient, http } from "viem";
 import {
   getAmmoraV4ConfigAtBlock,
   getAmmoraV4NextConfigId,
   giwaSepoliaPermissionless,
 } from "@ammora-protocol/sdk";
-
-const RPC = "https://sepolia-rpc.giwa.io";
+import { createGiwaPublicClient, GIWA_RPC } from "../../../../lib/live/giwa";
 
 export async function GET() {
   try {
-    const client = createPublicClient({
-      transport: http(RPC, { timeout: 12_000, retryCount: 2 }),
-    });
+    const client = createGiwaPublicClient();
     const [chainId, blockNumber] = await Promise.all([
       client.getChainId(),
       client.getBlockNumber(),
@@ -53,7 +49,7 @@ export async function GET() {
       network: giwaSepoliaPermissionless.chain.name,
       chainId,
       blockNumber: blockNumber.toString(),
-      rpc: RPC,
+      rpc: GIWA_RPC,
       explorer: giwaSepoliaPermissionless.chain.blockExplorerUrl,
       sourceCommit: giwaSepoliaPermissionless.sourceCommit,
       registry,
@@ -72,7 +68,7 @@ export async function GET() {
       status: "blocked",
       mode: "LIVE",
       chainId: 91342,
-      rpc: RPC,
+      rpc: GIWA_RPC,
       reason: "Public RPC read failed",
       error: message,
     }, { status: 502, headers: { "Cache-Control": "no-store" } });

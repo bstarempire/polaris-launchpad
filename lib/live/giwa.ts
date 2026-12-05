@@ -1,14 +1,28 @@
 import { createPublicClient, defineChain, http } from "viem";
 import {
+  giwaSepoliaPermissionless,
   giwaSepoliaAutoRouteDeployment,
 } from "@ammora-protocol/sdk";
 
 export const GIWA_CHAIN_ID = 91342;
-export const GIWA_RPC = giwaSepoliaAutoRouteDeployment.chain.rpcUrls[0];
+export const GIWA_RPC = "https://sepolia-rpc.giwa.io";
 export const GIWA_DATA_API = "https://ammora-giwa-sepolia-data.fly.dev";
-export const GIWA_LAUNCH_FACTORY = giwaSepoliaAutoRouteDeployment.contracts.launch.factory;
-export const GIWA_FEE_POLICY = giwaSepoliaAutoRouteDeployment.contracts.launch.feePolicy;
-export const GIWA_CONFIG_REGISTRY = giwaSepoliaAutoRouteDeployment.contracts.launch.configRegistry;
+export const GIWA_LAUNCH_FACTORY = giwaSepoliaPermissionless.contracts.launch.factory;
+export const GIWA_FEE_POLICY = giwaSepoliaPermissionless.contracts.launch.feePolicy;
+export const GIWA_CONFIG_REGISTRY = giwaSepoliaPermissionless.contracts.launch.configRegistry;
+export const GIWA_LEGACY_DEPLOYMENT = {
+  factory: giwaSepoliaAutoRouteDeployment.contracts.launch.factory,
+  feePolicy: giwaSepoliaAutoRouteDeployment.contracts.launch.feePolicy,
+  configRegistry: giwaSepoliaAutoRouteDeployment.contracts.launch.configRegistry,
+};
+export const GIWA_DEPLOYMENTS = [
+  {
+    factory: GIWA_LAUNCH_FACTORY,
+    feePolicy: GIWA_FEE_POLICY,
+    configRegistry: GIWA_CONFIG_REGISTRY,
+  },
+  GIWA_LEGACY_DEPLOYMENT,
+] as const;
 
 export const GIWA_CHAIN = defineChain({
   id: GIWA_CHAIN_ID,

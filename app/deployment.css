@@ -59,6 +59,7 @@
 }
 
 .deployment-status.connected,
+.deployment-status.deployed,
 .deployment-status.applied,
 .deployment-status.configured {
   border-color: rgba(99, 220, 202, 0.4);
@@ -67,6 +68,7 @@
 
 .deployment-status.unreachable,
 .deployment-status.missing,
+.deployment-status.blocked,
 .deployment-status.pending,
 .deployment-status.owner-action-required,
 .deployment-status.not-integrated {

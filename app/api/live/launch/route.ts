@@ -8,10 +8,8 @@ import { getAddress, isAddress } from "viem";
 import {
   createGiwaPublicClient,
   GIWA_CHAIN_ID,
-  GIWA_CONFIG_REGISTRY,
+  GIWA_DEPLOYMENTS,
   GIWA_DATA_API,
-  GIWA_FEE_POLICY,
-  GIWA_LAUNCH_FACTORY,
   LIVE_ERC20_ABI,
 } from "../../../../lib/live/giwa";
 
@@ -22,9 +20,6 @@ const curveStatusLabels: Record<number, string> = {
   2: "Ready to migrate",
   3: "Migrated",
 };
-const LEGACY_CONFIG_6_HASH = "0x6048908774397e0691bb0e19f72dabb790eb0d892d6081d3622b39e7f738e667";
-const LEGACY_CONFIG_6_REGISTRY = "0x6d043014972b87406C4757a5f2d655A24e0b0aF9";
-
 export async function GET(request: Request) {
   const tokenText = new URL(request.url).searchParams.get("token");
   if (!tokenText || !isAddress(tokenText, { strict: false })) {
@@ -55,35 +50,53 @@ export async function GET(request: Request) {
       }, { status: 422, headers: { "Cache-Control": "no-store" } });
     }
 
-    const curveClient = new AmmoraV4LaunchCurveClient(publicClient, launch.curveAddress, {
-      launchFactory: GIWA_LAUNCH_FACTORY,
-      feePolicy: GIWA_FEE_POLICY,
-    });
-    const state = await curveClient.getState();
-    if (state.baseToken.toLowerCase() !== token.toLowerCase()) {
-      throw new Error("The on-chain curve state does not match the indexed token.");
+    let authenticated:
+      | {
+          state: Awaited<ReturnType<AmmoraV4LaunchCurveClient["getState"]>>;
+          config: Awaited<ReturnType<typeof getAmmoraV4ConfigAtBlock>>;
+          deployment: (typeof GIWA_DEPLOYMENTS)[number];
+        }
+      | undefined;
+    const deploymentErrors: string[] = [];
+    for (const deployment of GIWA_DEPLOYMENTS) {
+      try {
+        const curveClient = new AmmoraV4LaunchCurveClient(publicClient, launch.curveAddress, {
+          launchFactory: deployment.factory,
+          feePolicy: deployment.feePolicy,
+        });
+        const state = await curveClient.getState();
+        if (state.baseToken.toLowerCase() !== token.toLowerCase()) {
+          throw new Error("Curve base token does not match the indexed token.");
+        }
+        if (state.configId.toString() !== launch.configId) {
+          throw new Error("Indexed Config ID does not match the curve.");
+        }
+        const config = await getAmmoraV4ConfigAtBlock(
+          publicClient,
+          deployment.configRegistry,
+          state.configId,
+          state.asOfBlock,
+        );
+        if (config.configHash.toLowerCase() !== launch.configHash.toLowerCase()
+          || config.config.quoteToken.toLowerCase() !== state.quoteToken.toLowerCase()) {
+          throw new Error("Indexed Config identity does not match the on-chain Config snapshot.");
+        }
+        if (state.configId === BigInt(6)) {
+          return NextResponse.json({
+            status: "blocked",
+            reason: "Config #6 is quarantined. Live trading is disabled for this identity.",
+          }, { status: 422, headers: { "Cache-Control": "no-store" } });
+        }
+        authenticated = { state, config, deployment };
+        break;
+      } catch (error) {
+        deploymentErrors.push(error instanceof Error ? error.message : "Unknown deployment verification error");
+      }
     }
-    if (state.configId.toString() !== launch.configId) {
-      throw new Error("The indexed Config ID does not match the authenticated on-chain curve.");
+    if (!authenticated) {
+      throw new Error(`No supported GIWA V4 deployment authenticated this launch: ${deploymentErrors.join(" | ")}`);
     }
-    const config = await getAmmoraV4ConfigAtBlock(
-      publicClient,
-      GIWA_CONFIG_REGISTRY,
-      state.configId,
-      state.asOfBlock,
-    );
-    if (config.configHash.toLowerCase() !== launch.configHash.toLowerCase()
-      || config.config.quoteToken.toLowerCase() !== state.quoteToken.toLowerCase()) {
-      throw new Error("The indexed Config identity does not match the on-chain Config snapshot.");
-    }
-    if (GIWA_CONFIG_REGISTRY.toLowerCase() === LEGACY_CONFIG_6_REGISTRY.toLowerCase()
-      && state.configId === BigInt(6)
-      && config.configHash.toLowerCase() === LEGACY_CONFIG_6_HASH.toLowerCase()) {
-      return NextResponse.json({
-        status: "blocked",
-        reason: "This exact legacy Config #6 identity is quarantined. Live trading is disabled.",
-      }, { status: 422, headers: { "Cache-Control": "no-store" } });
-    }
+    const { state, config, deployment } = authenticated;
     const [name, symbol, decimals, quoteName, quoteSymbol, quoteDecimals] = await Promise.all([
       publicClient.readContract({ address: token, abi: LIVE_ERC20_ABI, functionName: "name" }),
       publicClient.readContract({ address: token, abi: LIVE_ERC20_ABI, functionName: "symbol" }),
@@ -115,6 +128,9 @@ export async function GET(request: Request) {
       creatorAddress: launch.creatorAddress,
       protocolVersion: launch.protocolVersion,
       configId: launch.configId,
+      factoryAddress: deployment.factory,
+      feePolicyAddress: deployment.feePolicy,
+      configRegistryAddress: deployment.configRegistry,
       indexedStatus: launch.status,
       curveStatus: state.status,
       curveStatusLabel: curveStatusLabels[state.status] ?? "Unknown",

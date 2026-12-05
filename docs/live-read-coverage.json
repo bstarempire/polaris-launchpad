@@ -4,13 +4,13 @@
   "chainId":91342,
   "network":"GIWA Sepolia",
   "rpc":"https://sepolia-rpc.giwa.io",
-  "blockNumber":"42950384",
+  "blockNumber":"43131131",
   "registry":"0xd7e454ff6232158162b9a2fc498dda2c8d76abf9",
   "sourceCommit":"bde6a1e15916333d371c0afe5c90a061e8aa5709",
   "nextConfigId":"15",
   "readEndpoint":"/api/live/status",
   "coreVerification":"Not claimed",
-  "writes":"Not enabled",
+  "writes":"Wallet-confirmed registration and launch flows implemented; no transaction exercised",
   "quarantinedConfig":{
     "chainId":91342,
     "registry":"0x6d043014972b87406C4757a5f2d655A24e0b0aF9",
@@ -18,5 +18,5 @@
     "hash":"0x6048908774397e0691bb0e19f72dabb790eb0d892d6081d3622b39e7f738e667",
     "blocked":true
   },
-  "ownerActions":["Configure storage account","Review/register a fully reconciled 6.5 WETH policy","Connect wallet","Choose final deployment provider"]
+  "ownerActions":["Connect wallet and review/sign the simulated Config #7 clone","Verify the live indexed feed after the data API is available","Exercise an on-chain launch transaction"]
 }

@@ -7,6 +7,7 @@ import {
   consumeGraduationReviewChallenge,
   graduationReviewTerms,
 } from "../../../../../lib/operator/graduation-review";
+import { prisma } from "../../../../../lib/db/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +27,31 @@ type ApprovalRecord = {
 const recordPath = path.join(process.cwd(), "data", "operator", "graduation-policy-review.json");
 
 export async function GET() {
+  if (process.env.NODE_ENV === "production" || process.env.DATABASE_URL?.trim()) {
+    try {
+      const record = await prisma.operatorPolicyReview.findFirst({
+        where: {
+          chainId: graduationReviewTerms.chainId,
+          scope: "off-chain-recommendation-only",
+        },
+        orderBy: { reviewedAt: "desc" },
+      });
+      if (!record) {
+        return NextResponse.json({ status: "not-reviewed" }, { headers: { "Cache-Control": "no-store" } });
+      }
+      return NextResponse.json({
+        status: "wallet-reviewed",
+        scope: "off-chain-recommendation-only",
+        ...graduationReviewTerms,
+        reviewer: record.reviewerAddress,
+        reviewedAt: record.reviewedAt.toISOString(),
+      }, { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      console.error("Could not read the Supabase graduation review", error);
+      return NextResponse.json({ error: "Could not read the saved review from Supabase PostgreSQL." }, { status: 500 });
+    }
+  }
+
   try {
     const record = JSON.parse(await readFile(recordPath, "utf8")) as ApprovalRecord;
     return NextResponse.json(record, { headers: { "Cache-Control": "no-store" } });
@@ -71,6 +97,24 @@ export async function POST(request: Request) {
       reviewer: challenge.address,
       reviewedAt: new Date().toISOString(),
     };
+    if (process.env.NODE_ENV === "production" || process.env.DATABASE_URL?.trim()) {
+      await prisma.operatorPolicyReview.create({
+        data: {
+          chainId: record.chainId,
+          reviewerAddress: record.reviewer,
+          scope: record.scope,
+          terms: {
+            chainName: record.chainName,
+            quoteToken: record.quoteToken,
+            targetRaw: record.targetRaw,
+            targetFormatted: record.targetFormatted,
+          },
+          reviewedAt: new Date(record.reviewedAt),
+        },
+      });
+      return NextResponse.json(record, { headers: { "Cache-Control": "no-store" } });
+    }
+
     const directory = path.dirname(recordPath);
     await mkdir(directory, { recursive: true });
     const temporaryPath = `${recordPath}.${randomBytes(8).toString("hex")}.tmp`;

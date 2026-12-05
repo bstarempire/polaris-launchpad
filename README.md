@@ -22,11 +22,11 @@ http://127.0.0.1:3000/api/health
 npm run build
 ```
 
-The committed lockfile is used for reproducible installation. Live Ammora writes, wallet transactions, Advanced Charts assets, external storage and remote deployment require separately authenticated setup. DEMO and live identities are intentionally separated.
+The committed lockfile is used for reproducible installation. GIWA Sepolia is the default network and launch-index source; the DEMO sample feed remains available as an explicit preview. Wallet transactions still require user confirmation and an enabled, verified on-chain Config.
 
 ## Supabase PostgreSQL and Vercel preparation
 
-The Prisma schema and initial PostgreSQL migration are in `prisma/`. Local DEMO mode remains available without database credentials and continues using its existing browser/local-file storage. The schema is a persistence foundation; current app records are not yet migrated to Prisma.
+The Prisma schema and initial PostgreSQL migration are in `prisma/`. Supabase PostgreSQL is the production store; production APIs fail closed when it is unavailable and never fall back to local JSON. Local preview mode may use local-only persistence when database credentials are absent.
 
 For Vercel, add these server-only variables under Project Settings → Environment Variables:
 

@@ -1,6 +1,6 @@
 # Vercel and Supabase deployment preparation
 
-The selected target is Vercel for hosting and Supabase PostgreSQL for remote data. The local app remains in DEMO mode when no database credentials are present; in that case it continues to use its existing local JSON and browser storage paths.
+The production deployment is [https://polarispad.vercel.app/](https://polarispad.vercel.app/) on Vercel, with Supabase PostgreSQL as the primary server-side store. The app defaults to live GIWA Sepolia data using `https://sepolia-rpc.giwa.io` for JSON-RPC. Local previews without database credentials may use local-only state; production never falls back to local JSON.
 
 ## Vercel environment variables
 
@@ -16,7 +16,7 @@ Add these in **Project Settings → Environment Variables** for the Vercel envir
 
 `DATABASE_URL`, `DIRECT_URL`, and Cloudinary credentials are server-only. Do not prefix them with `NEXT_PUBLIC_`. Vercel supplies its own platform metadata variables; a Vercel API token is not an application runtime variable and must not be added to the deployed app's environment.
 
-The checked-in `.env.example` contains empty values, not credentials. For local DEMO, leave the database variables unset. For a live database check, populate both URLs in the ignored `.env.local` file and restart the local server.
+The checked-in `.env.example` contains empty values, not credentials. Set database URLs in Vercel and, when needed, in the ignored `.env.local` file. Never commit credentials.
 
 ## Prisma schema and migrations
 
@@ -35,9 +35,9 @@ npm run db:migrate:deploy
 
 ## Current readiness and blockers
 
-- The Deployment tab now targets Vercel + Supabase and reports secret-free readiness details.
-- Local DEMO without database URLs remains available on local JSON/filesystem storage. Production health does not silently substitute local demo storage; a configured database still reports blocked until application persistence adapters are integrated.
+- The Deployment tab reports the live Vercel URL and secret-free Supabase readiness details.
+- Production health reports ready only when Supabase is reachable and the initial migration is applied. Production APIs never substitute local JSON.
 - Cloudinary readiness only reports whether its server-side variables exist. Use **Operator → Storage → Test connection** for the provider credential check.
-- Existing launch, transaction, and operator data paths have not yet been migrated to Prisma. Adding a schema does not make these records durable on Vercel.
-- No Vercel project/account, authenticated deployment runner, Supabase project/credentials, backup policy, or rollback workflow is connected in this workspace. The final Deploy action is therefore unavailable, and no remote resources have been provisioned.
-- Do not describe this state as production-ready. Database credentials, a connected hosting runner, persistence adapters, and deployment/recovery automation remain prerequisites.
+- The wallet-reviewed graduation recommendation is stored in Prisma when `DATABASE_URL` is configured; local preview uses the existing JSON review file only when no database is configured.
+- The app does not expose a manual Deploy action. Commits to the connected Vercel deployment branch trigger automatic deployment; rollback and recovery still require owner verification.
+- Config #7 on the permissionless GIWA registry is the source for the new Standard Config. The wallet flow applies the 6.5 WETH target and connected operator as partner recipient, with SDK simulation and receipt reconciliation; Config #6 remains blocked.

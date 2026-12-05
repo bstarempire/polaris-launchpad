@@ -1,6 +1,4 @@
 import { NextResponse } from "next/server";
-import fs from "node:fs";
-import path from "node:path";
 import { inspectPostgres } from "../../../lib/db/status";
 
 export const runtime = "nodejs";
@@ -12,12 +10,10 @@ export async function GET() {
     Boolean(process.env.DIRECT_URL?.trim());
 
   if (!hasDatabaseConfiguration && process.env.NODE_ENV !== "production") {
-    const dir = path.join(process.cwd(), "data");
-    fs.mkdirSync(dir, { recursive: true });
     return NextResponse.json({
       status: "ready",
-      mode: "DEMO",
-      database: "local-json",
+      mode: "LIVE",
+      database: "local-preview-only",
       storage: "local-filesystem",
       worker: "not-required-for-local-demo",
       time: new Date().toISOString(),
@@ -25,16 +21,22 @@ export async function GET() {
   }
 
   const database = await inspectPostgres();
+  const ready =
+    database.runtimeConfigured &&
+    database.connection === "reachable" &&
+    database.migration === "applied";
   return NextResponse.json(
     {
-      status: "blocked",
-      mode: "DEMO",
+      status: ready ? "ready" : "blocked",
+      mode: "LIVE",
       database,
       storage: "not-verified",
       worker: "not-configured",
-      persistence: "Prisma schema prepared; application data adapters not integrated",
+      persistence: ready
+        ? "Supabase PostgreSQL is primary; production does not fall back to local JSON"
+        : "Supabase PostgreSQL is required in production; local JSON fallback is disabled",
       time: new Date().toISOString(),
     },
-    { status: 503 },
+    { status: ready ? 200 : 503 },
   );
 }

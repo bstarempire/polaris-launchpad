@@ -30,7 +30,7 @@ export default function LaunchesPage() {
   const [view,setView]=useState("table");
   const [query,setQuery]=useState("");
   const [filters,setFilters]=useState(false);
-  const [source,setSource]=useState<"DEMO"|"LIVE">("DEMO");
+  const [source,setSource]=useState<"DEMO"|"LIVE">("LIVE");
   const [liveTab,setLiveTab]=useState("All");
   const [liveItems,setLiveItems]=useState<LiveLaunch[]>([]);
   const [liveState,setLiveState]=useState<"idle"|"loading"|"ready"|"blocked">("idle");

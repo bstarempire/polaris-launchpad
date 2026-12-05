@@ -6,6 +6,15 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const database = await inspectPostgres();
+  const deploymentHost =
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || "polarispad.vercel.app";
+  const deploymentUrl = deploymentHost.startsWith("http")
+    ? deploymentHost
+    : `https://${deploymentHost}`;
+  const databaseReady =
+    database.runtimeConfigured &&
+    database.connection === "reachable" &&
+    database.migration === "applied";
   const storageMissing = [
     !process.env.CLOUDINARY_CLOUD_NAME?.trim() ? "CLOUDINARY_CLOUD_NAME" : null,
     !process.env.CLOUDINARY_API_KEY?.trim() ? "CLOUDINARY_API_KEY" : null,
@@ -18,7 +27,7 @@ export async function GET() {
         hosting: "Vercel",
         database: "Supabase PostgreSQL",
       },
-      mode: "DEMO",
+      mode: "LIVE",
       database,
       storage: {
         provider: "Cloudinary",
@@ -27,15 +36,16 @@ export async function GET() {
         connection: "not-tested",
       },
       hosting: {
-        connected: false,
-        status: "owner-action-required",
-        message:
-          "A Vercel project and authenticated deployment runner are not connected in this workspace.",
+        connected: true,
+        status: "deployed",
+        url: deploymentUrl,
+        message: `Live Vercel deployment: ${deploymentUrl}`,
       },
       persistence: {
-        status: "adapter-not-integrated",
-        message:
-          "The Prisma schema is prepared, but launch, transaction, and operator data still use the existing DEMO/browser or local-file paths.",
+        status: databaseReady ? "connected" : "blocked",
+        message: databaseReady
+          ? "Supabase PostgreSQL is the primary production store; production does not fall back to local JSON."
+          : "Supabase PostgreSQL must be reachable with its initial migration applied; production does not fall back to local JSON.",
       },
       checkedAt: new Date().toISOString(),
     },

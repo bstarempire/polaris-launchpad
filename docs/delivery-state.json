@@ -1,7 +1,7 @@
 {
-  "state":"LOCAL_REVIEW_READY",
-  "mode":"DEMO",
-  "previewUrl":"http://127.0.0.1:3000",
+  "state":"LIVE_DEPLOYMENT_CONNECTED",
+  "mode":"LIVE",
+  "previewUrl":"https://polarispad.vercel.app/",
   "completed":[
     "workspace scaffold",
     "Aurora Glass Polaris shell",
@@ -15,38 +15,39 @@
     "Cloudinary image and metadata upload/readback API routes restored; server-side credential ping verified",
     "Config 7 SDK structural check and portable 6.5 WETH curve/migration budget reconciliation run offline; no chain write submitted",
     "GIWA SDK launch index and V4 curve read/trading adapters added with separate DEMO/LIVE modes, exact Config identity checks, exact approvals, wallet confirmation, simulation, and receipt reconciliation",
+    "GIWA Sepolia JSON-RPC endpoint verified at chain ID 91342; permissionless and legacy deployments are distinguished for live curve authentication",
+    "LIVE is the default discovery source; token detail and trade adapters select the matching verified factory and fee policy",
+    "Operator wallet flow clones enabled Config #7, sets the connected wallet as fee claimer and partner recipient, simulates SDK budget reconciliation, and verifies the ConfigCreatedV4 receipt",
+    "On-chain /create flow uses the registered enabled 6.5 WETH Config, wallet confirmation, LaunchCreated receipt reconciliation, and Prisma transaction journaling",
     "Stage 3 Operator Deployment tab targets Vercel and Supabase PostgreSQL with a read-only secret-free readiness check",
-    "Prisma PostgreSQL schema, initial migration, local CLI helpers, and .env.example added without replacing local DEMO storage",
+    "Supabase PostgreSQL is the primary production store; graduation reviews and launch transaction receipts use Prisma, with no production JSON fallback",
+    "Live Vercel deployment URL confirmed as https://polarispad.vercel.app/",
     "27 route families checked on desktop and mobile; menu reachability verified",
     "All 12 journeys attempted on desktop and mobile; partial and blocked outcomes recorded separately",
-    "Local DEMO health returns HTTP 200; Cloudinary variables detected; no database URL or Vercel runner connected",
+    "Owner confirmed Supabase production URLs and migration are configured; production readiness remains runtime-checked",
     "Final npx tsc --noEmit, targeted ESLint, Prisma schema validation, and production build passed"
   ],
   "remaining":[
     "exercise Cloudinary upload/readback end to end and connect it to token creation",
-    "verify live feed and V4 quote/approval/trade flow against available GIWA indexed launches; no live transaction has been exercised",
-    "wallet-connected Config 7 proposal review, simulation, registration/enablement, and receipt reconciliation; apply the exact legacy Config 6 identity block",
-    "real token creation and migrated-pool trading; no live wallet transaction has been exercised",
-    "integrate Prisma-backed production persistence adapters and production API authentication",
-    "provide Supabase project URLs, apply and verify the migration, then exercise database-backed health and recovery",
-    "connect an authenticated Vercel project/runner and verify deployment, environment configuration, rollback, and recovery",
+    "verify live feed and V4 quote/approval/trade flow against available GIWA indexed launches",
+    "use the connected operator wallet to register the reviewed Config #7 clone and verify it is enabled in the production database",
+    "exercise live /create and migrated-pool trading against GIWA Sepolia",
+    "verify Supabase health, migration state, backup, rollback, and recovery in the deployed environment",
+    "verify Vercel auto-redeployment after the requested push",
     "203 command mapping",
     "complete the 12 end-to-end journeys against real testnet services"
   ],
   "blocked":[
-    "GIWA data API timed out during live feed verification; on-chain quote/trade path remains unexercised",
-    "no connected operator wallet signature or on-chain transaction has been exercised",
-    "Vercel and Supabase are selected as targets, but no project/account credentials or deployment runner are connected",
-    "Prisma models are not yet wired into launch, transaction, or operator data paths; production health remains blocked",
+    "GIWA data API timed out during live feed verification; the LIVE feed correctly does not fall back to sample records",
+    "no connected operator wallet signature or on-chain transaction has been exercised; registration and creation require explicit wallet confirmation",
+    "Supabase credentials and migration are owner-confirmed but have not yet been probed by the production readiness endpoint",
     "verified Ammora source/runtime attestation is not claimed",
     "Advanced Charts authorized assets unavailable",
     "12 journeys: 0 end-to-end passed, 6 have partial evidence, and 6 remain blocked"
   ],
   "ownerInputs":[
-    "provide DATABASE_URL (Supabase pooler) and DIRECT_URL (direct/session) after creating a Supabase project",
-    "connect the authorized Vercel project and deployment runner; approve any paid plan",
-    "connect the operator wallet on GIWA Sepolia and review/sign only after proposal verification",
-    "authorize migration, deployment, and recovery testing against the selected remote resources"
+    "connect the operator wallet on GIWA Sepolia and review/sign the full simulated Config before registration",
+    "review/sign each live launch transaction and verify its receipt before proceeding"
   ],
   "coverage":{
     "pages":"page-coverage.json",

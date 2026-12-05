@@ -35,8 +35,6 @@ import {
   createGiwaPublicClient,
   GIWA_CHAIN,
   GIWA_CHAIN_ID,
-  GIWA_FEE_POLICY,
-  GIWA_LAUNCH_FACTORY,
   LIVE_ERC20_ABI,
 } from "../../../../lib/live/giwa";
 
@@ -51,6 +49,9 @@ type LiveLaunch = {
   creatorAddress: Address;
   protocolVersion: number;
   configId: string;
+  factoryAddress: Address;
+  feePolicyAddress: Address;
+  configRegistryAddress: Address;
   indexedStatus: string;
   curveStatus: number;
   curveStatusLabel: string;
@@ -218,8 +219,8 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
       throw new Error(`GIWA RPC chain mismatch: expected ${GIWA_CHAIN_ID}, received ${rpcChainId}.`);
     }
     const curveClient = new AmmoraV4LaunchCurveClient(publicClient, launch.curveAddress, {
-      launchFactory: GIWA_LAUNCH_FACTORY,
-      feePolicy: GIWA_FEE_POLICY,
+      launchFactory: launch.factoryAddress,
+      feePolicy: launch.feePolicyAddress,
     });
     const state = await curveClient.getState();
     if (state.status !== 1 || state.baseToken.toLowerCase() !== tokenAddress.toLowerCase()

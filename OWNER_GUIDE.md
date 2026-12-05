@@ -1,6 +1,6 @@
 # Polaris owner guide
 
-Polaris is currently running in local DEMO mode. Demo data is fictional and cannot submit financial transactions.
+Polaris defaults to live GIWA Sepolia launch data. DEMO samples are fictional and cannot submit financial transactions.
 
 ## Open the website
 
@@ -22,7 +22,7 @@ Never enter a seed phrase or private key in Polaris.
 
 ## Create a token
 
-Use **Create** and follow Details, Policy, Allocations, and Review. The DEMO form saves its name and step in local browser storage. The 6.5 WETH target is a policy proposal only. Live creation remains unavailable until an operator-published, reviewed Config exists.
+Use **Create** and follow Details, Policy, Allocations, and Review. Local draft details are saved in browser storage. The 6.5 WETH target is a reviewed policy recommendation, not an on-chain Config; creation must remain blocked until an operator registers and verifies an enabled Config.
 
 ## Earnings and releases
 

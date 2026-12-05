@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPublicClient, formatEther, formatUnits, http } from "viem";
 import { giwaSepoliaPermissionless } from "@ammora-protocol/sdk";
+import { GIWA_RPC } from "../../lib/live/giwa";
 
 export type InjectedProvider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -24,7 +25,6 @@ declare global {
   }
 }
 
-const GIWA_RPC = giwaSepoliaPermissionless.chain.rpcUrls[0];
 export const WETH_ADDRESS = giwaSepoliaPermissionless.contracts.tokens.wrappedNative as `0x${string}`;
 const ERC20_BALANCE_ABI = [{
   type: "function",
@@ -255,7 +255,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
         <button className="disconnect" onClick={disconnectWallet}>Disconnect</button>
       </div>}
     </header>
-    <div className="modebar"><span className="demo-dot"/> DEMO <b>GIWA Sepolia</b><span>91342</span><label>Preview scenario
+    <div className="modebar"><span className="demo-dot"/> LIVE <b>GIWA Sepolia</b><span>91342</span><label>Preview scenario
       <select value={scenario} onChange={e=>changeScenario(e.target.value)}><option value="visitor">Visitor</option><option value="holder">Holder</option><option value="creator">Creator</option><option value="recipient">Release recipient</option><option value="operator">Operator</option></select>
     </label></div>
     <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId}}>
