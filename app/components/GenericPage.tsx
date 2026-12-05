@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { recoverMessageAddress } from "viem";
-import { AppShell, Metric, TOKENS, TokenMark, Progress, WalletContext, WETH_ADDRESS, setStoredValue, useStoredValue } from "./Polaris";
+import { AppShell, LIVE_MODE_STORAGE_KEY, Metric, TOKENS, TokenMark, Progress, WalletContext, WETH_ADDRESS, setStoredValue, useStoredValue } from "./Polaris";
 import DeploymentSetup from "./DeploymentSetup";
 import { useCreateDraft } from "./CreateFlow";
 import { createGiwaPublicClient, GIWA_CHAIN_ID } from "../../lib/live/giwa";
@@ -27,15 +27,22 @@ function getServerOperatorTabSnapshot() {
 export function Records({title,rows}:{title:string,rows:string[][]}){return <div className="record-table"><h3>{title}</h3>{rows.map((r,i)=><div className="record-row" key={i}>{r.map((c,j)=><span key={j}>{j===0?<b>{c}</b>:c}</span>)}</div>)}</div>}
 
 export default function GenericPage({title,subtitle,kind="default"}:{title:string,subtitle:string,kind?:string}) {
+ return <AppShell><GenericPageContent title={title} subtitle={subtitle} kind={kind}/></AppShell>;
+}
+
+function GenericPageContent({title,subtitle,kind="default"}:{title:string,subtitle:string,kind?:string}) {
  const [tab,setTab]=useState("Overview");
+ const mode=useStoredValue(LIVE_MODE_STORAGE_KEY,"live");
+ const wallet=useContext(WalletContext);
+ const liveMode=Boolean(wallet.address)||mode==="live";
  const operatorTab=useSyncExternalStore(subscribeToOperatorTab,getOperatorTabSnapshot,getServerOperatorTabSnapshot);
  const activeTab=kind==="operator"?operatorTab??tab:tab;
  const tabs=kind==="operator"?["Overview","Launches","Configs / fees","Capabilities","Data health","Reconciliation","Branding","Storage","Graduation","Reports","Deployment"]:kind==="creator"?["Overview","Economics","Graduation","Revenue","Releases"]:kind==="account"?["Holdings","Positions","Releases","Created","Activity"]:["Overview","Records","Actions"];
  function selectTab(next:string){setTab(next);if(kind==="operator"){window.history.replaceState({}, "", `/operator?tab=${encodeURIComponent(next)}`);window.dispatchEvent(new Event(operatorTabChangeEvent))}}
- return <AppShell><div className="page work-page"><div className="work-head"><div><span className="eyebrow">{kind==="operator"?"OPERATOR SETUP":"DEMO · POLARIS"}</span><h1>{title}</h1><p>{subtitle}</p></div>{kind==="operator"&&<span className="role-badge">Preview is not authority</span>}</div>
+ return <div className="page work-page"><div className="work-head"><div><span className="eyebrow">{kind==="operator"?"OPERATOR SETUP":liveMode?"LIVE · GIWA SEPOLIA":"DEMO · POLARIS"}</span><h1>{title}</h1><p>{subtitle}</p></div>{kind==="operator"&&<span className="role-badge">Preview is not authority</span>}</div>
  <div className="work-tabs">{tabs.map(t=><button key={t} className={activeTab===t?"active":""} onClick={()=>selectTab(t)}>{t}</button>)}</div>
- {kind==="terminal"?<Terminal/>:kind==="account"?<Account/>:kind==="creator"?<Creator/>:kind==="vest"?<Vest/>:kind==="operator"?<Operator tab={activeTab}/>:kind==="create"?<Create/>:<DefaultContent kind={kind}/>}
- </div></AppShell>
+ {kind==="terminal"?(liveMode?<LiveTerminal/>:<Terminal/>):kind==="account"?(liveMode?<LiveAccount/>:<Account/>):kind==="creator"?(liveMode?<LiveCreator/>:<Creator/>):kind==="vest"?(liveMode?<LiveCapabilityState title="Token releases" message="No verified GIWA Sepolia release index is integrated yet. Preview schedules are hidden in Live mode."/>:<Vest/>):kind==="operator"?<Operator tab={activeTab} liveMode={liveMode}/>:kind==="create"?<Create/>:liveMode?<LiveCapabilityState title={title} message={`No verified GIWA Sepolia data source is integrated for ${title.toLowerCase()}. Preview records are hidden in Live mode.`}/>:<DefaultContent kind={kind}/>}
+ </div>
 }
 
 function Terminal(){return <div className="terminal-grid">{["New","Near graduation","Graduated"].map((col,i)=><section key={col}><div className="column-head"><h2>{col}</h2><span>{i===0?5:i===1?4:3}</span></div>{TOKENS.filter(t=>i===0?t.phase==="Active curve":i===1?t.phase==="Near graduation":t.phase==="Graduated").slice(0,5).map(t=><Link className="terminal-card" href={`/launch/91342/${t.address}`} key={t.address}><TokenMark token={t}/><div><b>{t.name}</b><small>{t.symbol} · {t.cap}</small><Progress value={t.progress}/></div><em>{t.progress}%</em></Link>)}</section>)}</div>}
@@ -43,6 +50,74 @@ function Terminal(){return <div className="terminal-grid">{["New","Near graduati
 function Account(){return <><div className="metric-grid"><Metric label="Valuation" value="68.42 WETH" note="Coverage: indexed holdings"/><Metric label="Claimable fees" value="1.84 WETH"/><Metric label="Pending operations" value="1"/><Metric label="Locked releases" value="12.5 TIDE"/></div><Records title="Holdings" rows={TOKENS.slice(0,4).map(t=>[t.name,`${[42,18,125,9][TOKENS.indexOf(t)]} ${t.symbol}`,t.phase])}/></>}
 function Creator(){return <><div className="metric-grid"><Metric label="Active launches" value="2"/><Metric label="Received fees" value="3.18 WETH"/><Metric label="Pending migration" value="1"/><Metric label="Drafts" value="1"/></div><Records title="My launches" rows={TOKENS.slice(0,3).map(t=>[t.name,t.phase,`${t.progress}% reserve`])}/></>}
 function Vest(){return <><div className="metric-grid"><Metric label="Receivable" value="38.50 WETH"/><Metric label="Claimable now" value="3.25 WETH"/><Metric label="Next unlock" value="Dec 18"/><Metric label="Completed" value="1 lock"/></div><Records title="Release schedules" rows={[["TIDE · Team vesting","Claimable","12,500 remaining"],["AUR · Treasury lock","Cliff in 8 days","18,000 remaining"],["ECHO · Founder lock","Complete","0 remaining"]]}/></>}
+
+type IndexedLaunch = {
+ address:string;
+ curveAddress:string;
+ creatorAddress:string;
+ configId:string;
+ protocolVersion:number;
+ status:string;
+ createdBlock:string;
+};
+
+function useIndexedLaunches(){
+ const [state,setState]=useState<"loading"|"ready"|"blocked">("loading");
+ const [launches,setLaunches]=useState<IndexedLaunch[]>([]);
+ const [error,setError]=useState("");
+ useEffect(()=>{
+   const controller=new AbortController();
+   fetch("/api/live/launches",{cache:"no-store",signal:controller.signal})
+     .then(async response=>{
+       const result=await response.json() as {status:string;items?:IndexedLaunch[];reason?:string;error?:string};
+       if(!response.ok||result.status!=="ready")throw new Error(result.reason||result.error||"GIWA launch index is unavailable.");
+       setLaunches(result.items||[]);
+       setState("ready");
+     })
+     .catch(cause=>{
+       if(controller.signal.aborted)return;
+       setError(cause instanceof Error?cause.message:"GIWA launch index is unavailable.");
+       setState("blocked");
+     });
+   return()=>controller.abort();
+ },[]);
+ return {state,launches,error};
+}
+
+function LiveCapabilityState({title,message}:{title:string,message:string}){
+ return <div className="live-status blocked"><h3>{title}</h3><p>{message}</p></div>;
+}
+
+function LiveTerminal(){
+ const {state,launches,error}=useIndexedLaunches();
+ if(state==="loading")return <div className="live-status">Loading indexed GIWA Sepolia launches…</div>;
+ if(state==="blocked")return <LiveCapabilityState title="Live launch index unavailable" message={error}/>;
+ const groups=[
+   {label:"Active",status:"ACTIVE"},
+   {label:"Near graduation",status:"MIGRATION_READY"},
+   {label:"Graduated",status:"MIGRATED"},
+ ];
+ return <div className="terminal-grid">{groups.map(group=>{
+   const matching=launches.filter(launch=>launch.status===group.status);
+   return <section key={group.label}><div className="column-head"><h2>{group.label}</h2><span>{matching.length}</span></div>{matching.length?matching.map(launch=><Link className="terminal-card" href={`/launch/91342/${launch.address}`} key={launch.address}><div><b>{launch.address.slice(0,10)}…{launch.address.slice(-6)}</b><small>Config #{launch.configId} · V{launch.protocolVersion}</small></div><em>{launch.status}</em></Link>):<p className="live-status">No indexed launches in this state.</p>}</section>;
+ })}</div>;
+}
+
+function LiveCreator(){
+ const wallet=useContext(WalletContext);
+ const {state,launches,error}=useIndexedLaunches();
+ if(!wallet.address)return <LiveCapabilityState title="Connect wallet to view your launches" message="Creator launches are filtered by the connected GIWA Sepolia address; preview identities are unavailable in Live mode."/>;
+ if(state==="loading")return <div className="live-status">Loading indexed launches for {wallet.address.slice(0,8)}…</div>;
+ if(state==="blocked")return <LiveCapabilityState title="Live creator data unavailable" message={error}/>;
+ const owned=launches.filter(launch=>launch.creatorAddress.toLowerCase()===wallet.address.toLowerCase());
+ return <><div className="metric-grid"><Metric label="Indexed launches" value={String(owned.length)} note="Current GIWA index page"/><Metric label="Wallet" value={`${wallet.address.slice(0,8)}…${wallet.address.slice(-6)}`}/></div>{owned.length?<Records title="My indexed launches" rows={owned.map(launch=>[launch.address,`Config #${launch.configId}`,launch.status])}/>:<LiveCapabilityState title="No indexed launches found" message="No V4 launch in the current index page is associated with this connected address."/>}</>;
+}
+
+function LiveAccount(){
+ const wallet=useContext(WalletContext);
+ if(!wallet.address)return <LiveCapabilityState title="Connect wallet to view your portfolio" message="Live balances are read from GIWA Sepolia. Fictional holder balances are only available in Preview mode."/>;
+ return <><div className="metric-grid"><Metric label="Wallet" value={`${wallet.address.slice(0,8)}…${wallet.address.slice(-6)}`}/><Metric label="Native balance" value={wallet.ethBalance?`${wallet.ethBalance} ETH`:"Unavailable"}/><Metric label="Wrapped balance" value={wallet.wethBalance?`${wallet.wethBalance} WETH`:"Unavailable"}/><Metric label="Network" value={wallet.chainId===91342?"GIWA Sepolia":"Wrong network"}/></div><LiveCapabilityState title="Additional portfolio data" message="Token holdings, positions, fees, and releases are shown only when their GIWA on-chain index/read sources are available."/></>;
+}
 function Create() {
  const [{step,name},updateDraft]=useCreateDraft();
  const wallet=useContext(WalletContext);
@@ -129,9 +204,9 @@ function Create() {
    }finally{setBusy(false)}
  }
 
- return <><div className="create-layout"><div className="create-form"><div className="stepper">{["Details","Policy","Allocations","Review"].map((x,i)=><button className={step===i+1?"active":""} onClick={()=>updateDraft({step:i+1})} key={x}><b>{i+1}</b>{x}</button>)}</div>{step===1?<><label>Token name<input value={name} onChange={e=>updateDraft({name:e.target.value})}/></label><label>Symbol<input value={symbol} onChange={e=>setSymbol(e.target.value)}/></label><label>Description<textarea value={description} onChange={e=>setDescription(e.target.value)}/></label><label>Public token metadata URI<input value={metadataURI} onChange={e=>setMetadataURI(e.target.value)} placeholder="Optional · ipfs://… or https://…"/><small>Without a URI, metadata is published through configured Cloudinary storage.</small></label><label className="uploader"><b>Choose artwork</b><span>PNG or JPG · up to 10 MB</span><input type="file" accept="image/png,image/jpeg"/></label><div className="form-actions"><button onClick={()=>updateDraft({step:2})}>Continue</button></div></>:step===2?<><div className="policy-card"><b>Standard target — 6.5 WETH</b><span>Net curve quote reserve · live Config clone is registered by the operator</span><div className="policy-grid"><span>Quote<b>WETH · 18 decimals</b></span><span>Migration<b>Confirmed on-chain step</b></span></div></div><div className="form-actions"><button onClick={()=>updateDraft({step:1})}>Back</button><button onClick={()=>updateDraft({step:3})}>Continue</button></div></>:step===3?<><label>Creator allocation %<input defaultValue="10" disabled/></label><label>Vesting duration<select disabled><option>Set by verified Config #7 clone</option></select></label><div className="form-actions"><button onClick={()=>updateDraft({step:2})}>Back</button><button onClick={()=>updateDraft({step:4})}>Review</button></div></>:<div className="review-card"><b>Review before you sign</b><p>Chain: GIWA Sepolia 91342<br/>Standard Config: {configStatus?.configId?`#${configStatus.configId}`:"not registered"}<br/>Quote: WETH · 18 decimals<br/>Target: 6.5 WETH net reserve<br/>Creator: {wallet.address||"Connect wallet"}<br/>Pool creation fee is shown by the wallet before confirmation.</p>{configStatus?.status!=="ready"&&<p role="status">{configStatus?.error||"An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}{created?<p role="status">Launch confirmed: <Link href={`/launch/91342/${created.token}`}>{created.token}</Link><br/>Receipt: {created.transactionHash}</p>:<button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>}{error&&<p role="alert">{error}</p>}</div>}</div><aside className="launch-preview"><TokenMark token={TOKENS[0]}/><h2>{name}</h2><span>{symbol} · New launch</span><Metric label="Graduation target" value="6.5 WETH"/><Metric label="Phase" value="Active curve"/><small>{configStatus?.status==="ready"?`LIVE · Config #${configStatus.configId}`:"Waiting for verified Config"}</small></aside></div></>}
+ return <><div className="create-layout"><div className="create-form"><div className="stepper">{["Details","Policy","Allocations","Review"].map((x,i)=><button className={step===i+1?"active":""} onClick={()=>updateDraft({step:i+1})} key={x}><b>{i+1}</b>{x}</button>)}</div>{step===1?<><label>Token name<input value={name} onChange={e=>updateDraft({name:e.target.value})}/></label><label>Symbol<input value={symbol} onChange={e=>setSymbol(e.target.value)}/></label><label>Description<textarea value={description} onChange={e=>setDescription(e.target.value)}/></label><label>Public token metadata URI<input value={metadataURI} onChange={e=>setMetadataURI(e.target.value)} placeholder="Optional · ipfs://… or https://…"/><small>Without a URI, metadata is published through configured Cloudinary storage.</small></label><label className="uploader"><b>Choose artwork</b><span>PNG or JPG · up to 10 MB</span><input type="file" accept="image/png,image/jpeg"/></label><div className="form-actions"><button onClick={()=>updateDraft({step:2})}>Continue</button></div></>:step===2?<><div className="policy-card"><b>Standard target — 6.5 WETH</b><span>Net curve quote reserve · selected Config is verified directly on-chain</span><div className="policy-grid"><span>Quote<b>WETH · 18 decimals</b></span><span>Migration<b>Confirmed on-chain step</b></span></div></div><div className="form-actions"><button onClick={()=>updateDraft({step:1})}>Back</button><button onClick={()=>updateDraft({step:3})}>Continue</button></div></>:step===3?<><label>Creator allocation %<input defaultValue="10" disabled/></label><label>Vesting duration<select disabled><option>Set by selected verified Config</option></select></label><div className="form-actions"><button onClick={()=>updateDraft({step:2})}>Back</button><button onClick={()=>updateDraft({step:4})}>Review</button></div></>:<div className="review-card"><b>Review before you sign</b><p>Chain: GIWA Sepolia 91342<br/>Standard Config: {configStatus?.configId?`#${configStatus.configId}`:"not registered"}<br/>Quote: WETH · 18 decimals<br/>Target: 6.5 WETH net reserve<br/>Creator: {wallet.address||"Connect wallet"}<br/>Pool creation fee is shown by the wallet before confirmation.</p>{configStatus?.status!=="ready"&&<p role="status">{configStatus?.error||"An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}{created?<p role="status">Launch confirmed: <Link href={`/launch/91342/${created.token}`}>{created.token}</Link><br/>Receipt: {created.transactionHash}</p>:<button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>}{error&&<p role="alert">{error}</p>}</div>}</div><aside className="launch-preview"><TokenMark token={TOKENS[0]}/><h2>{name}</h2><span>{symbol} · New launch</span><Metric label="Graduation target" value="6.5 WETH"/><Metric label="Phase" value="Active curve"/><small>{configStatus?.status==="ready"?`LIVE · Config #${configStatus.configId}`:"Waiting for verified Config"}</small></aside></div></>}
 
-function Operator({tab}:{tab:string}) {
+function Operator({tab,liveMode}:{tab:string;liveMode:boolean}) {
  const [live,setLive]=useState<LiveStatus|null>(null);
  const [loading,setLoading]=useState(false);
  const storage=useStoredValue("polaris-storage","Local demo");
@@ -146,7 +221,8 @@ function Operator({tab}:{tab:string}) {
  if(tab==="Branding")return <Records title="Polaris branding" rows={[["Display name","Polaris"],["Tagline","Launches rise from the dark."],["Theme","Aurora Glass"],["Logo","North Star / editable"]]}/>
  if(tab==="Storage")return <div className="setup-panel"><h3>Media and storage</h3><p>Creators upload image files here. External providers remain disconnected until a server-side account connection is configured.</p><div className="setup-options">{["Local demo","Cloudinary","Supabase Storage","Pinata IPFS"].map(v=><button className={storage===v?"selected":""} onClick={()=>selectStorage(v)} key={v}><b>{v}</b><span>{v==="Local demo"?"Ready · local-only preview":v==="Cloudinary"?(storageTest?.status==="ready"?"Ready · connection verified":"Not connected · setup required"):"Not connected · setup required"}</span></button>)}</div><div className="setup-actions"><button disabled={storage!=="Cloudinary"||storageTesting} onClick={testStorage}>{storageTesting?"Testing…":"Test connection"}</button><span>{storage==="Cloudinary"?"Requires CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in .env.local.":"Server-side credentials are required. DEMO uploads remain local."}</span></div>{storageTest&&<div className={`storage-test ${storageTest.status}`} role="status"><b>{storageTest.status==="ready"?"Connection ready":storageTest.status==="setup-required"?"Setup required":"Connection error"}</b><p>{storageTest.message}</p></div>}</div>;
  if(tab==="Graduation")return <GraduationSetup graduation={graduation} selectGraduation={selectGraduation}/>;
- if(tab==="Configs / fees"||tab==="Data health")return <><div className="live-tools"><button onClick={checkLive} disabled={loading}>{loading?"Checking live network…":"Check GIWA Sepolia live state"}</button><span>Public RPC · no wallet required</span></div>{live&&<div className={`live-status ${live.status}`}><h3>{live.status==="ready"?`GIWA Sepolia · block ${live.blockNumber}`:"Live read unavailable"}</h3>{live.status==="ready"?<><p>{live.network} · chain {live.chainId} · core verified</p><Records title="Registered configs" rows={live.configs?.map((c)=>[String(c.id),c.enabled?"Enabled":"Disabled",c.status==="read-failed"?c.status:c.hash?`${c.hash.slice(0,18)}…`:"Unavailable"]) ?? []}/></>:<p>{live.reason||live.error}</p>}</div>}</>;
+ if(tab==="Configs / fees"||tab==="Data health")return <><div className="live-tools"><button onClick={checkLive} disabled={loading}>{loading?"Checking live network…":"Check GIWA Sepolia live state"}</button><span>Public RPC · no wallet required</span></div>{live&&<div className={`live-status ${live.status}`}><h3>{live.status==="ready"?`GIWA Sepolia · block ${live.blockNumber}`:"Live read unavailable"}</h3>{live.status==="ready"?<><p>{live.network} · chain {live.chainId} · registry read</p><Records title="Registered configs" rows={live.configs?.map((c)=>[String(c.id),c.id===6?"Quarantined · blocked":c.enabled?"Enabled":"Disabled",c.status==="read-failed"?c.status:c.hash?`${c.hash.slice(0,18)}…`:"Unavailable"]) ?? []}/></>:<p>{live.reason||live.error}</p>}</div>}</>;
+ if(liveMode)return <><div className="live-tools"><button onClick={checkLive} disabled={loading}>{loading?"Checking live network…":"Check GIWA Sepolia live state"}</button><span>Public RPC · no wallet required</span></div>{live&&<div className={`live-status ${live.status}`}><h3>{live.status==="ready"?`GIWA Sepolia · block ${live.blockNumber}`:"Live read unavailable"}</h3>{live.status==="ready"?<p>{live.network} · chain {live.chainId}<br/>Registry {live.registry}<br/>Next Config ID {live.nextConfigId} · Config #6 blocked</p>:<p>{live.reason||live.error}</p>}</div>}<LiveCapabilityState title={`${tab} live data unavailable`} message="This operator view has no verified GIWA Sepolia data source yet. Preview-only records are hidden in Live mode."/></>;
  return <><div className="metric-grid"><Metric label="Page routes" value="27"/><Metric label="Demo tokens" value="12"/><Metric label="Capabilities" value="Catalogued"/><Metric label="Live writes" value="Blocked"/></div><div className="live-tools"><button onClick={checkLive} disabled={loading}>{loading?"Checking live network…":"Check GIWA Sepolia live state"}</button><span>Public RPC · no wallet required</span></div>{live&&<div className={`live-status ${live.status}`}><h3>{live.status==="ready"?`Live · block ${live.blockNumber}`:"Live read unavailable"}</h3>{live.status==="ready"?<p>{live.network} · chain {live.chainId} · SDK core verified<br/>Registry {live.registry}<br/>Next Config ID {live.nextConfigId} · Config #6 blocked</p>:<p>{live.reason||live.error}</p>}</div>}<Records title={tab==="Overview"?"Operator overview":tab} rows={[["GIWA Sepolia","91342","Testnet"],["Config #6","Quarantined","Not approved"],["Standard target","6.5 WETH","Owner proposal"],["Storage",storage,"Server connection pending"]]}/></>
 }
 
@@ -194,6 +270,8 @@ type RegisteredStandardConfig = {
  partnerRecipient:string;
  targetRaw:string;
  enabled:boolean;
+ source?:"receipt-confirmed"|"fallback-config-7";
+ receiptEventConfigId?:string;
  transactionHash?:string;
  blockNumber?:string;
 };
@@ -356,7 +434,7 @@ function GraduationSetup({graduation,selectGraduation}:{graduation:string,select
  return <div className="setup-panel">
    <h3>Graduation policy</h3>
    <p>The Preview scenario selector is only for fictional screens; it neither grants nor blocks this wallet review.</p>
-   <div className="policy-card"><b>Standard target — 6.5 WETH</b><span>Net quote reserve · 6500000000000000000 raw units · WETH 18 decimals</span><span>SDK quote token: {WETH_ADDRESS}</span></div>
+   <div className="policy-card"><b>Standard target — 6.5 WETH</b><span>Read directly from the GIWA registry; prefer the receipt-matched Config or enabled Config 7 fallback.</span><span>SDK quote token: {WETH_ADDRESS}</span></div>
    <label>Policy choice<select value={graduation} onChange={e=>selectGraduation(e.target.value)}><option value="proposal">Recommended proposal · review required</option><option value="existing">Review an existing verified Config</option></select></label>
    <div className="live-tools"><span>{wallet.address?`Connected: ${wallet.address}`:"Connect your wallet to review"}</span><b>{wallet.chainId===91342?"GIWA Sepolia · 91342":wallet.chainId?`Wrong network · ${wallet.chainId}`:"Network not verified"}</b></div>
    {approval&&<div className="storage-test ready" role="status"><b>Wallet-signed review saved</b><p>{approval.targetFormatted} · {approval.chainName} · reviewer {approval.reviewer?.slice(0,8)}… · {approval.reviewedAt?new Date(approval.reviewedAt).toLocaleString():""}</p><small>This is an off-chain recommendation review only. No Config was registered or enabled.</small></div>}
@@ -367,11 +445,12 @@ function GraduationSetup({graduation,selectGraduation}:{graduation:string,select
      <span>Clone enabled Config #7 on the permissionless registry; set the connected wallet as partner recipient and fee claimer.</span>
      <span>Config #6 remains blocked. SDK simulation validates curve capacity and migration-liquidity reconciliation before the wallet is prompted.</span>
      {registeredConfig&&<div className={`storage-test ${registeredConfig.status==="ready"?"ready":"error"}`} role="status">
-       <b>{registeredConfig.status==="ready"?`Enabled Config #${registeredConfig.configId}`:`Config #${registeredConfig.configId} is not enabled`}</b>
-       <p>6.5 WETH · fee claimer {registeredConfig.feeClaimer.slice(0,8)}… · partner recipient {registeredConfig.partnerRecipient.slice(0,8)}… · {registeredConfig.configHash.slice(0,14)}…</p>
+       <b>{registeredConfig.status==="ready"?`Enabled registry Config #${registeredConfig.configId}`:`Config #${registeredConfig.configId} is not enabled`}</b>
+       <p>6.5 WETH · {registeredConfig.source==="fallback-config-7"?"Config 7 fallback":"receipt-matched"} · fee claimer {registeredConfig.feeClaimer.slice(0,8)}… · partner recipient {registeredConfig.partnerRecipient.slice(0,8)}… · {registeredConfig.configHash.slice(0,14)}…</p>
+       {registeredConfig.receiptEventConfigId&&<small>Confirmed Config event ID {registeredConfig.receiptEventConfigId}</small>}
        {registeredConfig.transactionHash&&<small>Receipt {registeredConfig.transactionHash}</small>}
      </div>}
-     {!configPlan?<button className="review-button" onClick={()=>void prepareStandardConfig()} disabled={configBusy||!wallet.address||registeredConfig?.status==="ready"}>{registeredConfig?.status==="ready"?"Standard Config registered":configBusy?"Simulating Config…":"Review Config #7 clone"}</button>:<section className="glass-review" aria-label="Review Standard Config registration">
+     {!configPlan?<button className="review-button" onClick={()=>void prepareStandardConfig()} disabled={configBusy||!wallet.address||registeredConfig?.status==="ready"}>{registeredConfig?.status==="ready"?"Standard Config verified":configBusy?"Simulating Config…":"Review Config #7 clone"}</button>:<section className="glass-review" aria-label="Review Standard Config registration">
        <h4>Review before you sign</h4>
        <p>GIWA Sepolia · source Config #7 · new Config #{configPlan.expectedConfigId} · 6.5 WETH net quote reserve · fee claimer and partner recipient {configPlan.feeClaimer}</p>
        <details><summary>Full simulated Config and curve segments</summary><pre>{JSON.stringify({config:configPlan.config,segments:configPlan.segments},null,2)}</pre></details>
@@ -379,7 +458,7 @@ function GraduationSetup({graduation,selectGraduation}:{graduation:string,select
      </section>}
      {configError&&<div className="storage-test error" role="alert"><b>Config not ready</b><p>{configError}</p></div>}
    </div>
-   <Records title="Safety gates" rows={[["Config #6","Blocked","Affected identity remains quarantined"],["On-chain Config",registeredConfig?.status==="ready"?`#${registeredConfig.configId} enabled`:"Awaiting registration","Only the reconciled 6.5 WETH clone is eligible"],["Migration","Separate step","Target reached is not Graduated"]]}/>
+   <Records title="Safety gates" rows={[["Config #6","Blocked","Affected identity remains quarantined"],["On-chain Config",registeredConfig?.status==="ready"?`#${registeredConfig.configId} enabled`:"Awaiting direct registry verification","Only an enabled 6.5 WETH Standard Config is eligible"],["Migration","Separate step","Target reached is not Graduated"]]}/>
  </div>;
 }
 

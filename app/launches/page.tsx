@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { AppShell, Metric, Progress, TOKENS, TokenMark } from "../components/Polaris";
+import { useContext, useEffect, useState } from "react";
+import { AppShell, LIVE_MODE_STORAGE_KEY, Metric, Progress, TOKENS, TokenMark, WalletContext, setStoredValue, useStoredValue } from "../components/Polaris";
 
 type LiveLaunch = {
   address: string;
@@ -26,11 +26,18 @@ type LiveLaunchResponse = {
 };
 
 export default function LaunchesPage() {
+  return <AppShell><LaunchesContent/></AppShell>;
+}
+
+function LaunchesContent() {
+  const wallet=useContext(WalletContext);
   const [tab,setTab]=useState("New");
   const [view,setView]=useState("table");
   const [query,setQuery]=useState("");
   const [filters,setFilters]=useState(false);
-  const [source,setSource]=useState<"DEMO"|"LIVE">("LIVE");
+  const selectedMode=useStoredValue(LIVE_MODE_STORAGE_KEY,"live");
+  const isLive=Boolean(wallet.address)||selectedMode==="live";
+  const source=isLive?"LIVE":"DEMO";
   const [liveTab,setLiveTab]=useState("All");
   const [liveItems,setLiveItems]=useState<LiveLaunch[]>([]);
   const [liveState,setLiveState]=useState<"idle"|"loading"|"ready"|"blocked">("idle");
@@ -78,7 +85,8 @@ export default function LaunchesPage() {
     return()=>controller.abort();
   },[source,requestedCursor,reloadKey]);
   function chooseSource(next:"DEMO"|"LIVE"){
-    setSource(next);
+    if(wallet.address&&next==="DEMO")return;
+    setStoredValue(LIVE_MODE_STORAGE_KEY,next==="LIVE"?"live":"visitor");
     if(next==="LIVE"){
       setLiveItems([]);
       setNextCursor(null);
@@ -87,11 +95,10 @@ export default function LaunchesPage() {
     }
   }
   const liveTabs=["All","Active (indexed)","Ready to migrate","Migrated"];
-  return <AppShell>
-    <div className="page discover-page">
+  return <div className="page discover-page">
       <div className="live-tools">
         <span>Data source</span>
-        <button className={source==="DEMO"?"active-view":""} onClick={()=>chooseSource("DEMO")}>DEMO samples</button>
+        <button className={source==="DEMO"?"active-view":""} onClick={()=>chooseSource("DEMO")} disabled={Boolean(wallet.address)}>DEMO samples</button>
         <button className={source==="LIVE"?"active-view":""} onClick={()=>chooseSource("LIVE")}>LIVE GIWA Sepolia</button>
         {source==="LIVE"&&<button onClick={()=>{setLiveItems([]);setRequestedCursor(null);setNextCursor(null);setReloadKey(key=>key+1)}}>Refresh live index</button>}
         <span>{source==="DEMO"?"Illustrative sample records; not on-chain launches.":"Live mode never falls back to sample records."}</span>
@@ -122,5 +129,4 @@ export default function LaunchesPage() {
         <div className="feed-footer"><span>{source==="DEMO"?`Showing ${filtered.length} of 12 · Demo sample universe`:`Showing ${filteredLive.length} indexed V4 records`}</span>{source==="LIVE"&&nextCursor&&liveState==="ready"&&<button onClick={()=>setRequestedCursor(nextCursor)}>Load more</button>}</div>
       </section>
     </div>
-  </AppShell>
 }

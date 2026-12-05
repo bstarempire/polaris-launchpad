@@ -4,13 +4,28 @@
   "chainId":91342,
   "network":"GIWA Sepolia",
   "rpc":"https://sepolia-rpc.giwa.io",
-  "blockNumber":"43131131",
+  "blockNumber":"43134153",
   "registry":"0xd7e454ff6232158162b9a2fc498dda2c8d76abf9",
   "sourceCommit":"bde6a1e15916333d371c0afe5c90a061e8aa5709",
-  "nextConfigId":"15",
+  "nextConfigId":"19",
   "readEndpoint":"/api/live/status",
   "coreVerification":"Not claimed",
-  "writes":"Wallet-confirmed registration and launch flows implemented; no transaction exercised",
+  "writes":"Wallet-confirmed registration and launch flows implemented; no launch transaction exercised",
+  "standardConfigVerification":{
+    "requestedConfigId":17,
+    "requestedConfigRead":"failed",
+    "transactionHash":"0x2577b01d82f3461460e3b09b027a6db559a065c7e6558ea8b901e1cb7edf2df4",
+    "transactionStatus":"success",
+    "registry":"0xd7e454ff6232158162b9a2fc498dda2c8d76abf9",
+    "receiptEventConfigId":15,
+    "receiptMatchedRegistryConfigId":16,
+    "receiptMatchedConfigHash":"0xc999607da22d15d8498d14cf29d14e5ab120a9568747046461be13f4f23df722",
+    "receiptMatchedEnabled":true,
+    "receiptMatchedTargetRaw":"6500000000000000000",
+    "fallbackConfigId":7,
+    "fallbackEnabled":true,
+    "fallbackTargetRaw":"6500000000000000000"
+  },
   "quarantinedConfig":{
     "chainId":91342,
     "registry":"0x6d043014972b87406C4757a5f2d655A24e0b0aF9",
@@ -18,5 +33,5 @@
     "hash":"0x6048908774397e0691bb0e19f72dabb790eb0d892d6081d3622b39e7f738e667",
     "blocked":true
   },
-  "ownerActions":["Connect wallet and review/sign the simulated Config #7 clone","Verify the live indexed feed after the data API is available","Exercise an on-chain launch transaction"]
+  "ownerActions":["Reconcile the Config #17 label with the supplied receipt and live registry slot","Verify the live indexed feed after the data API is available","Exercise an on-chain launch transaction"]
 }

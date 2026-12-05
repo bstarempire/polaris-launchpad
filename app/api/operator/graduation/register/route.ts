@@ -12,6 +12,7 @@ import {
   GIWA_CHAIN_ID,
   GIWA_CONFIG_REGISTRY,
 } from "../../../../../lib/live/giwa";
+import { resolveLiveStandardConfig } from "../../../../../lib/live/standard-config";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,55 +44,26 @@ function unavailableDatabase() {
 }
 
 export async function GET() {
-  if (!process.env.DATABASE_URL?.trim()) return unavailableDatabase();
   try {
-    const saved = await prisma.operatorPolicyReview.findFirst({
-      where: { chainId: GIWA_CHAIN_ID, scope: reviewScope },
-      orderBy: { reviewedAt: "desc" },
-    });
-    if (!saved) {
-      return NextResponse.json({ status: "not-registered" }, { headers: { "Cache-Control": "no-store" } });
-    }
-
-    const terms = saved.terms;
-    if (!terms || typeof terms !== "object" || Array.isArray(terms)) {
-      throw new Error("Stored Config registration terms are malformed.");
-    }
-    const configIdValue = terms.configId;
-    const configHashValue = terms.configHash;
-    if (typeof configIdValue !== "string" || typeof configHashValue !== "string") {
-      throw new Error("Stored Config registration identity is incomplete.");
-    }
-
-    const client = createGiwaPublicClient();
-    const [chainId, blockNumber] = await Promise.all([client.getChainId(), client.getBlockNumber()]);
-    if (chainId !== GIWA_CHAIN_ID) throw new Error("GIWA RPC chain ID mismatch.");
-    const snapshot = await getAmmoraV4ConfigAtBlock(
-      client,
-      GIWA_CONFIG_REGISTRY,
-      BigInt(configIdValue),
-      blockNumber,
-    );
-    if (
-      snapshot.configId === BigInt(6) ||
-      snapshot.configHash.toLowerCase() !== configHashValue.toLowerCase() ||
-      snapshot.config.quoteToken.toLowerCase() !== giwaSepoliaPermissionless.contracts.tokens.wrappedNative.toLowerCase() ||
-      snapshot.config.migrationQuoteThreshold !== targetRaw ||
-      snapshot.config.partnerRecipient.toLowerCase() !== saved.reviewerAddress.toLowerCase()
-    ) {
-      throw new Error("Saved Config identity or Standard policy does not match the live registry.");
-    }
+    const resolved = await resolveLiveStandardConfig();
+    const { snapshot } = resolved;
 
     return NextResponse.json({
       status: snapshot.enabled ? "ready" : "blocked",
       configId: snapshot.configId.toString(),
       configHash: snapshot.configHash,
       sourceConfigId: sourceConfigId.toString(),
-      feeClaimer: saved.reviewerAddress,
+      source: resolved.source,
+      requestedConfigId: "17",
+      receiptEventConfigId: resolved.receiptEventConfigId,
+      transactionHash: resolved.transactionHash,
+      receiptError: resolved.receiptError,
+      verificationFailures: resolved.failures,
+      feeClaimer: snapshot.identity.feeClaimer,
       partnerRecipient: snapshot.config.partnerRecipient,
       targetRaw: targetRaw.toString(),
       enabled: snapshot.enabled,
-      blockNumber: blockNumber.toString(),
+      blockNumber: resolved.blockNumber.toString(),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("GIWA Standard Config readiness check failed", error);

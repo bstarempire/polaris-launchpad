@@ -17,7 +17,9 @@ export const WalletContext = createContext<{
   provider: InjectedProvider | null;
   address: string;
   chainId: number | null;
-}>({ provider: null, address: "", chainId: null });
+  ethBalance: string;
+  wethBalance: string;
+}>({ provider: null, address: "", chainId: null, ethBalance: "", wethBalance: "" });
 
 declare global {
   interface Window {
@@ -26,6 +28,7 @@ declare global {
 }
 
 export const WETH_ADDRESS = giwaSepoliaPermissionless.contracts.tokens.wrappedNative as `0x${string}`;
+export const LIVE_MODE_STORAGE_KEY = "polaris-app-mode-v2";
 const ERC20_BALANCE_ABI = [{
   type: "function",
   name: "balanceOf",
@@ -92,19 +95,25 @@ export function NorthStar({small=false}:{small?:boolean}) {
 
 export function AppShell({children}:{children:React.ReactNode}) {
   const pathname=usePathname();
-  const scenario=useStoredValue("polaris-scenario","visitor");
+  const savedScenario=useStoredValue(LIVE_MODE_STORAGE_KEY,"live");
+  const scenario=["live","visitor","holder","creator","recipient","operator"].includes(savedScenario)?savedScenario:"live";
   const [searchOpen,setSearchOpen]=useState(false);
   const [query,setQuery]=useState("");
   const [more,setMore]=useState(false);
   const [notice,setNotice]=useState("");
   const [provider,setProvider]=useState<InjectedProvider|null>(null);
   const [walletAddress,setWalletAddress]=useState("");
+  const activeScenario=walletAddress?"live":scenario;
+  const liveMode=activeScenario==="live";
   const [chainId,setChainId]=useState<number|null>(null);
   const [ethBalance,setEthBalance]=useState("");
   const [wethBalance,setWethBalance]=useState("");
   const [walletOpen,setWalletOpen]=useState(false);
   const [walletBusy,setWalletBusy]=useState(false);
   const providerRef=useRef<InjectedProvider|null>(null);
+  useEffect(()=>{
+    if(walletAddress&&scenario!=="live")setStoredValue(LIVE_MODE_STORAGE_KEY,"live");
+  },[scenario,walletAddress]);
   useEffect(()=>{
     const onProvider=(event:Event)=>{
       const detail=(event as CustomEvent<{provider:InjectedProvider}>).detail;
@@ -157,7 +166,10 @@ export function AppShell({children}:{children:React.ReactNode}) {
     {group:"Tools",href:"/privacy",label:"Privacy"},
     {group:"Tools",href:"/operator",label:"Operator"},
   ];
-  function changeScenario(v:string){setStoredValue("polaris-scenario",v)}
+  function changeScenario(v:string){
+    if(walletAddress&&v!=="live")return;
+    if(["live","visitor","holder","creator","recipient","operator"].includes(v))setStoredValue(LIVE_MODE_STORAGE_KEY,v);
+  }
   async function readBalances(selectedProvider:InjectedProvider,address:string,currentChain:number){
     if(currentChain!==91342){setEthBalance("");setWethBalance("");return}
     try{
@@ -227,7 +239,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
     setWalletAddress("");setEthBalance("");setWethBalance("");setChainId(null);setWalletOpen(false);setProvider(null);
     setNotice("Wallet disconnected from Polaris. Wallet-site permissions may still exist in the wallet.");
   }
-  const results=TOKENS.filter(t=>`${t.name} ${t.symbol} ${t.address}`.toLowerCase().includes(query.toLowerCase()));
+  const results=activeScenario==="live"?[]:TOKENS.filter(t=>`${t.name} ${t.symbol} ${t.address}`.toLowerCase().includes(query.toLowerCase()));
   return <div className="app-shell">
     <header className="topbar">
       <Link className="brand" href="/" aria-label="Polaris home"><NorthStar small/><span><b>Polaris</b><small>Launches rise from the dark.</small></span></Link>
@@ -255,17 +267,17 @@ export function AppShell({children}:{children:React.ReactNode}) {
         <button className="disconnect" onClick={disconnectWallet}>Disconnect</button>
       </div>}
     </header>
-    <div className="modebar"><span className="demo-dot"/> LIVE <b>GIWA Sepolia</b><span>91342</span><label>Preview scenario
-      <select value={scenario} onChange={e=>changeScenario(e.target.value)}><option value="visitor">Visitor</option><option value="holder">Holder</option><option value="creator">Creator</option><option value="recipient">Release recipient</option><option value="operator">Operator</option></select>
+    <div className="modebar"><span className="demo-dot"/> {liveMode?"LIVE":"DEMO"} <b>GIWA Sepolia</b><span>91342</span><label>Preview scenario
+      <select value={activeScenario} onChange={e=>changeScenario(e.target.value)}><option value="live">Live (On-Chain)</option>{!walletAddress&&<><option value="visitor">Visitor</option><option value="holder">Holder</option><option value="creator">Creator</option><option value="recipient">Release recipient</option><option value="operator">Operator</option></>}</select>
     </label></div>
-    <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId}}>
+    <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId,ethBalance,wethBalance}}>
       <main>{children}</main>
     </WalletContext.Provider>
     {notice && <div className="toast" role="status">{notice}<button onClick={()=>setNotice("")}>×</button></div>}
     {searchOpen && <div className="dialog-backdrop" onMouseDown={()=>setSearchOpen(false)}><div className="search-dialog" onMouseDown={e=>e.stopPropagation()}>
       <div className="search-head"><span>Search Polaris</span><button onClick={()=>setSearchOpen(false)}>×</button></div>
       <input autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, symbol or contract"/>
-      <div className="search-results">{results.map(t=><Link key={t.address} href={`/launch/91342/${t.address}`} onClick={()=>setSearchOpen(false)}><TokenMark token={t}/><span><b>{t.name}</b><small>{t.symbol} · GIWA Sepolia</small></span></Link>)}</div>
+      <div className="search-results">{activeScenario==="live"?<p>Live launch search is available from the <Link href="/launches" onClick={()=>setSearchOpen(false)}>Launch index</Link>.</p>:results.map(t=><Link key={t.address} href={`/launch/91342/${t.address}`} onClick={()=>setSearchOpen(false)}><TokenMark token={t}/><span><b>{t.name}</b><small>{t.symbol} · GIWA Sepolia</small></span></Link>)}</div>
     </div></div>}
   </div>
 }

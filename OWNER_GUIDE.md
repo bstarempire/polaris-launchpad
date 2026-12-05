@@ -1,6 +1,6 @@
 # Polaris owner guide
 
-Polaris defaults to live GIWA Sepolia launch data. DEMO samples are fictional and cannot submit financial transactions.
+Polaris defaults globally to LIVE GIWA Sepolia. DEMO samples are fictional, appear only after choosing a Preview scenario, and cannot submit financial transactions.
 
 ## Open the website
 
@@ -8,7 +8,7 @@ Open http://127.0.0.1:3000. Main screens: Discover `/`, Explore `/launches`, a s
 
 ## Preview roles
 
-Use the **Preview scenario** selector to inspect Visitor, Holder, Creator, Release recipient, or Operator views. This selector is a visual preview only.
+The **Preview scenario** selector starts at **Live (On-Chain)**. When disconnected, choose Visitor, Holder, Creator, Release recipient, or Operator to view fictional preview data. Connecting a wallet returns the app to Live; preview roles do not authenticate or authorize actions.
 
 ## Restart later
 
@@ -16,13 +16,13 @@ From the project directory, run `npm run start:local`. The command starts the ow
 
 ## Wallet
 
-**Connect wallet** remains separate from DEMO preview. On a computer, use a browser wallet extension. On a phone, use an injected wallet browser or a configured WalletConnect path. Select GIWA Sepolia chain 91342. Rejections return to the original task. Disconnecting local state does not revoke wallet permissions inside the wallet itself.
+**Connect wallet** remains separate from Preview. On a computer, use a browser wallet extension. On a phone, use an injected wallet browser or a configured WalletConnect path. Select GIWA Sepolia chain 91342. Rejections return to the original task. Disconnecting local state does not revoke wallet permissions inside the wallet itself.
 
 Never enter a seed phrase or private key in Polaris.
 
 ## Create a token
 
-Use **Create** and follow Details, Policy, Allocations, and Review. Local draft details are saved in browser storage. The 6.5 WETH target is a reviewed policy recommendation, not an on-chain Config; creation must remain blocked until an operator registers and verifies an enabled Config.
+Use **Create** and follow Details, Policy, Allocations, and Review. Local draft details are saved in browser storage. Create and Operator → Graduation read the GIWA registry directly, verify the enabled 6.5 WETH target with WETH as quote, prefer a receipt-matched Config, and use enabled Config #7 as fallback. Config #6 remains blocked.
 
 ## Earnings and releases
 

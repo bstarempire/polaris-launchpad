@@ -7,6 +7,7 @@ import {
 } from "@ammora-protocol/sdk";
 import { getAddress, isAddress, type Address, type Hex } from "viem";
 import { prisma } from "../../../../lib/db/prisma";
+import { resolveLiveStandardConfig } from "../../../../lib/live/standard-config";
 import {
   createGiwaPublicClient,
   GIWA_CHAIN_ID,
@@ -18,7 +19,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const targetRaw = BigInt("6500000000000000000");
-const configScope = "live-standard-config";
 
 type RequestBody = {
   action?: "prepare" | "confirm";
@@ -45,10 +45,6 @@ function jsonValue(value: unknown): string {
 }
 
 export async function POST(request: Request) {
-  if (!process.env.DATABASE_URL?.trim()) {
-    return serverUnavailable("Live launch creation requires the registered Config in Supabase PostgreSQL.");
-  }
-
   let body: RequestBody;
   try {
     body = await request.json() as RequestBody;
@@ -77,43 +73,17 @@ export async function POST(request: Request) {
         return serverUnavailable("Provide a token name (1–32 characters), symbol (1–12 characters), and public metadata URI.", 400);
       }
 
-      const saved = await prisma.operatorPolicyReview.findFirst({
-        where: { chainId: GIWA_CHAIN_ID, scope: configScope },
-        orderBy: { reviewedAt: "desc" },
-      });
-      if (!saved) {
-        return serverUnavailable("No wallet-registered 6.5 WETH Standard Config is saved. Register it in Operator → Graduation first.", 409);
-      }
-      if (!saved.terms || typeof saved.terms !== "object" || Array.isArray(saved.terms)) {
-        throw new Error("The saved Standard Config record is malformed.");
-      }
-      const configIdValue = saved.terms.configId;
-      const configHashValue = saved.terms.configHash;
+      const standard = await resolveLiveStandardConfig(client);
+      const { snapshot } = standard;
+      const configId = snapshot.configId;
+      const configIdValue = configId.toString();
       if (
-        typeof configIdValue !== "string" ||
-        !/^\d+$/.test(configIdValue) ||
-        typeof configHashValue !== "string" ||
-        !/^0x[0-9a-fA-F]{64}$/.test(configHashValue)
-      ) {
-        throw new Error("The saved Standard Config identity is incomplete.");
-      }
-      const configId = BigInt(configIdValue);
-      if (configId === BigInt(6)) throw new Error("Config #6 is quarantined and cannot be used for creation.");
-      const blockNumber = await client.getBlockNumber();
-      const snapshot = await getAmmoraV4ConfigAtBlock(
-        client,
-        GIWA_CONFIG_REGISTRY,
-        configId,
-        blockNumber,
-      );
-      if (
+        configId === BigInt(6) ||
         !snapshot.enabled ||
-        snapshot.configHash.toLowerCase() !== configHashValue.toLowerCase() ||
         snapshot.config.quoteToken.toLowerCase() !== giwaSepoliaPermissionless.contracts.tokens.wrappedNative.toLowerCase() ||
-        snapshot.config.migrationQuoteThreshold !== targetRaw ||
-        snapshot.config.partnerRecipient.toLowerCase() !== saved.reviewerAddress.toLowerCase()
+        snapshot.config.migrationQuoteThreshold !== targetRaw
       ) {
-        throw new Error("The saved Standard Config is disabled or no longer matches the verified 6.5 WETH policy.");
+        throw new Error("The directly read Standard Config is disabled or does not match the verified 6.5 WETH policy.");
       }
 
       const metadataURI = body.metadataURI.trim();
@@ -140,6 +110,9 @@ export async function POST(request: Request) {
         chainId: GIWA_CHAIN_ID,
         configId: configIdValue,
         configHash: snapshot.configHash,
+        configSource: standard.source,
+        configTransactionHash: standard.transactionHash,
+        configBlockNumber: standard.blockNumber.toString(),
         tokenDecimals: snapshot.config.tokenDecimals,
         poolCreationFee: snapshot.config.poolCreationFee.toString(),
         metadataURI,
@@ -169,14 +142,31 @@ export async function POST(request: Request) {
     const hash = body.transactionHash as Hex;
     const receipt = await client.waitForTransactionReceipt({ hash, timeout: 60_000 });
     const launch = parseAmmoraV4LaunchCreatedReceipt(receipt, GIWA_LAUNCH_FACTORY);
+    const configId = BigInt(body.configId);
+    if (configId === BigInt(6)) throw new Error("Config #6 is quarantined and cannot be used for creation.");
+    const configSnapshot = await getAmmoraV4ConfigAtBlock(
+      client,
+      GIWA_CONFIG_REGISTRY,
+      configId,
+      await client.getBlockNumber(),
+    );
     if (
       launch.creator.toLowerCase() !== creator.toLowerCase() ||
       launch.configId.toString() !== body.configId ||
       launch.configHash.toLowerCase() !== body.configHash.toLowerCase() ||
       launch.metadataURI !== body.metadataURI ||
-      launch.protocolVersion !== 4
+      launch.protocolVersion !== 4 ||
+      !configSnapshot.enabled ||
+      configSnapshot.configId === BigInt(6) ||
+      configSnapshot.configHash.toLowerCase() !== body.configHash.toLowerCase() ||
+      configSnapshot.config.quoteToken.toLowerCase() !== giwaSepoliaPermissionless.contracts.tokens.wrappedNative.toLowerCase() ||
+      configSnapshot.config.migrationQuoteThreshold !== targetRaw
     ) {
       throw new Error("LaunchCreated receipt does not match the reviewed wallet, Config, and metadata.");
+    }
+
+    if (!process.env.DATABASE_URL?.trim()) {
+      return serverUnavailable("Launch confirmed on-chain, but Supabase PostgreSQL is required to persist its receipt.", 503);
     }
 
     await prisma.transactionJournal.upsert({
