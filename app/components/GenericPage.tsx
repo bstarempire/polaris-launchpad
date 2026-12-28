@@ -37,19 +37,45 @@ function GenericPageContent({title,subtitle,kind="default"}:{title:string,subtit
  const liveMode=Boolean(wallet.address)||mode==="live";
  const operatorTab=useSyncExternalStore(subscribeToOperatorTab,getOperatorTabSnapshot,getServerOperatorTabSnapshot);
  const activeTab=kind==="operator"?operatorTab??tab:tab;
- const tabs=kind==="create"?[]:kind==="operator"?["Overview","Launches","Configs / fees","Capabilities","Data health","Reconciliation","Branding","Storage","Graduation","Reports","Deployment"]:kind==="creator"?["Overview","Economics","Graduation","Revenue","Releases"]:kind==="account"?["Holdings","Positions","Releases","Created","Activity"]:["Overview","Records","Actions"];
+ /* Only Operator has real tab content; empty tabs are not rendered. */
+ const tabs=kind==="operator"?["Overview","Launches","Configs / fees","Capabilities","Data health","Reconciliation","Branding","Storage","Graduation","Reports","Deployment"]:[];
  function selectTab(next:string){setTab(next);if(kind==="operator"){window.history.replaceState({}, "", `/operator?tab=${encodeURIComponent(next)}`);window.dispatchEvent(new Event(operatorTabChangeEvent))}}
  return <div className="page work-page"><div className="work-head"><div><span className="eyebrow">{kind==="operator"?"OPERATOR SETUP":liveMode?"LIVE · GIWA SEPOLIA":"DEMO · POLARIS"}</span><h1>{title}</h1><p>{subtitle}</p></div>{kind==="operator"&&<span className="role-badge">Preview is not authority</span>}</div>
  {tabs.length>0&&<div className="work-tabs">{tabs.map(t=><button key={t} className={activeTab===t?"active":""} onClick={()=>selectTab(t)}>{t}</button>)}</div>}
- {kind==="terminal"?(liveMode?<LiveTerminal/>:<Terminal/>):kind==="account"?(liveMode?<LiveAccount/>:<Account/>):kind==="creator"?(liveMode?<LiveCreator/>:<Creator/>):kind==="vest"?(liveMode?<LiveCapabilityState title="Token releases" message="No verified GIWA Sepolia release index is integrated yet. Preview schedules are hidden in Live mode."/>:<Vest/>):kind==="operator"?<Operator tab={activeTab} liveMode={liveMode}/>:kind==="create"?<Create/>:liveMode?<LiveCapabilityState title={title} message={`No verified GIWA Sepolia data source is integrated for ${title.toLowerCase()}. Preview records are hidden in Live mode.`}/>:<DefaultContent kind={kind}/>}
+ {kind==="rewards"?<Rewards/>:kind==="terminal"?(liveMode?<LiveTerminal/>:<Terminal/>):kind==="account"?(liveMode?<LiveAccount/>:<Account/>):kind==="creator"?(liveMode?<LiveCreator/>:<Creator/>):kind==="vest"?(liveMode?<LiveCapabilityState title="Token releases" message="No verified GIWA Sepolia release index is integrated yet. Preview schedules are hidden in Live mode."/>:<Vest/>):kind==="operator"?<Operator tab={activeTab} liveMode={liveMode}/>:kind==="create"?<Create/>:liveMode?<LiveCapabilityState title={title} message={`No verified GIWA Sepolia data source is integrated for ${title.toLowerCase()}. Preview records are hidden in Live mode.`}/>:<DefaultContent kind={kind}/>}
  </div>
 }
 
-function Terminal(){return <div className="terminal-grid">{["New","Near graduation","Graduated"].map((col,i)=><section key={col}><div className="column-head"><h2>{col}</h2><span>{i===0?5:i===1?4:3}</span></div>{TOKENS.filter(t=>i===0?t.phase==="Active curve":i===1?t.phase==="Near graduation":t.phase==="Graduated").slice(0,5).map(t=><Link className="terminal-card" href={`/launch/91342/${t.address}`} key={t.address}><TokenMark token={t}/><div><b>{t.name}</b><small>{t.symbol} · {t.cap}</small><Progress value={t.progress}/></div><em>{t.progress}%</em></Link>)}</section>)}</div>}
+function DemoNotice({text}:{text:string}){return <div className="live-status demo"><b>DEMO SAMPLE</b><p>{text}</p></div>}
 
-function Account(){return <><div className="metric-grid"><Metric label="Valuation" value="68.42 WETH" note="Coverage: indexed holdings"/><Metric label="Claimable fees" value="1.84 WETH"/><Metric label="Pending operations" value="1"/><Metric label="Locked releases" value="12.5 TIDE"/></div><Records title="Holdings" rows={TOKENS.slice(0,4).map(t=>[t.name,`${[42,18,125,9][TOKENS.indexOf(t)]} ${t.symbol}`,t.phase])}/></>}
-function Creator(){return <><div className="metric-grid"><Metric label="Active launches" value="2"/><Metric label="Received fees" value="3.18 WETH"/><Metric label="Pending migration" value="1"/><Metric label="Drafts" value="1"/></div><Records title="My launches" rows={TOKENS.slice(0,3).map(t=>[t.name,t.phase,`${t.progress}% reserve`])}/></>}
-function Vest(){return <><div className="metric-grid"><Metric label="Receivable" value="38.50 WETH"/><Metric label="Claimable now" value="3.25 WETH"/><Metric label="Next unlock" value="Dec 18"/><Metric label="Completed" value="1 lock"/></div><Records title="Release schedules" rows={[["TIDE · Team vesting","Claimable","12,500 remaining"],["AUR · Treasury lock","Cliff in 8 days","18,000 remaining"],["ECHO · Founder lock","Complete","0 remaining"]]}/></>}
+function Rewards(){
+ return <div className="live-status"><b>No rewards program</b><p>Polaris has no approved points, referral or rewards program on GIWA Sepolia. No points, APR or reward estimate is shown here, in Live or Demo mode.</p><p>When a program is approved, this page will read it from a verified on-chain or indexed source.</p></div>;
+}
+
+function Terminal(){
+ const columns=[{label:"New",phase:"Active curve"},{label:"Near graduation",phase:"Near graduation"},{label:"Graduated",phase:"Graduated"}];
+ return <><DemoNotice text="The launches below are illustrative samples for layout. No real curve, price or reserve is shown."/>
+ <div className="terminal-grid">{columns.map(column=>{
+   const matching=TOKENS.filter(token=>token.phase===column.phase).slice(0,5);
+   return <section key={column.label}><div className="column-head"><h2>{column.label}</h2><span>{matching.length}</span></div>{matching.map(t=><Link className="terminal-card" href={`/launch/91342/${t.address}`} key={t.address}><TokenMark token={t}/><div><b>{t.name}</b><small>{t.symbol} · {t.phase}</small><Progress value={t.progress}/></div><em>{t.progress}%</em></Link>)}</section>;
+ })}</div></>;
+}
+
+function Account(){return <>
+ <DemoNotice text="Portfolio figures below are illustrative samples for layout. Connect a wallet in Live mode to read real GIWA balances."/>
+ <div className="metric-grid"><Metric label="Valuation" value="68.42 WETH" note="Sample value"/><Metric label="Claimable fees" value="1.84 WETH" note="Sample value"/><Metric label="Pending operations" value="1" note="Sample value"/><Metric label="Locked releases" value="12.5 TIDE" note="Sample value"/></div>
+ <Records title="Sample holdings" rows={TOKENS.slice(0,4).map(t=>[t.name,`${[42,18,125,9][TOKENS.indexOf(t)]} ${t.symbol}`,t.phase])}/>
+ </>}
+function Creator(){return <>
+ <DemoNotice text="Creator figures below are illustrative samples for layout. Live mode filters indexed launches by your connected address."/>
+ <div className="metric-grid"><Metric label="Active launches" value="2" note="Sample value"/><Metric label="Received fees" value="3.18 WETH" note="Sample value"/><Metric label="Pending migration" value="1" note="Sample value"/><Metric label="Drafts" value="1" note="Sample value"/></div>
+ <Records title="Sample launches" rows={TOKENS.slice(0,3).map(t=>[t.name,t.phase,`${t.progress}% reserve`])}/>
+ </>}
+function Vest(){return <>
+ <DemoNotice text="Release figures below are illustrative samples for layout. No verified GIWA release index is integrated yet."/>
+ <div className="metric-grid"><Metric label="Receivable" value="38.50 WETH" note="Sample value"/><Metric label="Claimable now" value="3.25 WETH" note="Sample value"/><Metric label="Next unlock" value="Dec 18" note="Sample date"/><Metric label="Completed" value="1 lock" note="Sample value"/></div>
+ <Records title="Sample release schedules" rows={[["TIDE · Team vesting","Claimable","12,500 remaining"],["AUR · Treasury lock","Cliff in 8 days","18,000 remaining"],["ECHO · Founder lock","Complete","0 remaining"]]}/>
+ </>}
 
 type IndexedLaunch = {
  address:string;
@@ -65,8 +91,11 @@ function useIndexedLaunches(){
  const [state,setState]=useState<"loading"|"ready"|"blocked">("loading");
  const [launches,setLaunches]=useState<IndexedLaunch[]>([]);
  const [error,setError]=useState("");
+ const [reloadKey,setReloadKey]=useState(0);
  useEffect(()=>{
    const controller=new AbortController();
+   setState("loading");
+   setError("");
    fetch("/api/live/launches",{cache:"no-store",signal:controller.signal})
      .then(async response=>{
        const result=await response.json() as {status:string;items?:IndexedLaunch[];reason?:string;error?:string};
@@ -80,18 +109,18 @@ function useIndexedLaunches(){
        setState("blocked");
      });
    return()=>controller.abort();
- },[]);
- return {state,launches,error};
+ },[reloadKey]);
+ return {state,launches,error,reload:()=>setReloadKey(key=>key+1)};
 }
 
-function LiveCapabilityState({title,message}:{title:string,message:string}){
- return <div className="live-status blocked"><h3>{title}</h3><p>{message}</p></div>;
+function LiveCapabilityState({title,message,onRetry}:{title:string,message:string,onRetry?:()=>void}){
+ return <div className="live-status blocked"><h3>{title}</h3><p>{message}</p>{onRetry&&<button className="secondary-button" onClick={onRetry}>Try again</button>}</div>;
 }
 
 function LiveTerminal(){
- const {state,launches,error}=useIndexedLaunches();
+ const {state,launches,error,reload}=useIndexedLaunches();
  if(state==="loading")return <div className="live-status">Loading indexed GIWA Sepolia launches…</div>;
- if(state==="blocked")return <LiveCapabilityState title="Live launch index unavailable" message={error}/>;
+ if(state==="blocked")return <LiveCapabilityState title="Live launch index unavailable" message={`${error} No sample launches are shown in Live mode.`} onRetry={reload}/>;
  const groups=[
    {label:"Active",status:"ACTIVE"},
    {label:"Near graduation",status:"MIGRATION_READY"},
@@ -105,10 +134,10 @@ function LiveTerminal(){
 
 function LiveCreator(){
  const wallet=useContext(WalletContext);
- const {state,launches,error}=useIndexedLaunches();
+ const {state,launches,error,reload}=useIndexedLaunches();
  if(!wallet.address)return <LiveCapabilityState title="Connect wallet to view your launches" message="Creator launches are filtered by the connected GIWA Sepolia address; preview identities are unavailable in Live mode."/>;
  if(state==="loading")return <div className="live-status">Loading indexed launches for {wallet.address.slice(0,8)}…</div>;
- if(state==="blocked")return <LiveCapabilityState title="Live creator data unavailable" message={error}/>;
+ if(state==="blocked")return <LiveCapabilityState title="Live creator data unavailable" message={`${error} No sample launches are shown in Live mode.`} onRetry={reload}/>;
  const owned=launches.filter(launch=>launch.creatorAddress.toLowerCase()===wallet.address.toLowerCase());
  return <><div className="metric-grid"><Metric label="Indexed launches" value={String(owned.length)} note="Current GIWA index page"/><Metric label="Wallet" value={`${wallet.address.slice(0,8)}…${wallet.address.slice(-6)}`}/></div>{owned.length?<Records title="My indexed launches" rows={owned.map(launch=>[launch.address,`Config #${launch.configId}`,launch.status])}/>:<LiveCapabilityState title="No indexed launches found" message="No V4 launch in the current index page is associated with this connected address."/>}</>;
 }

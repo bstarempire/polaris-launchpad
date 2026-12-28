@@ -508,6 +508,37 @@ body {
   }
 }
 
+/* Sample banners and honest capability panels. */
+.live-status.demo {
+  border-color: rgba(230, 201, 120, 0.35);
+}
+
+.live-status.demo > b {
+  color: var(--p-warning);
+}
+
+.live-status > h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.live-status > p {
+  margin: 0 0 6px;
+  color: #cfd3e2;
+  font-size: var(--p-text-sm);
+  line-height: 1.5;
+}
+
+.live-status > .secondary-button {
+  margin-top: 4px;
+}
+
+.terminal-grid section > .live-status {
+  margin: 8px 0 0;
+  padding: 10px;
+  font-size: var(--p-text-sm);
+}
+
 /* Only the selected data source keeps the gradient fill. */
 .live-tools button:not(.active-view) {
   background: transparent;
