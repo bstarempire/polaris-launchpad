@@ -14,9 +14,12 @@ import {
   GIWA_CONFIG_REGISTRY,
   GIWA_LAUNCH_FACTORY,
 } from "../../../../lib/live/giwa";
+import { jsonResponse, jsonText } from "../../../../lib/live/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Receipt waiting is the slow part. Leave room for the RPC to answer.
+export const maxDuration = 60;
 
 const targetRaw = BigInt("6500000000000000000");
 
@@ -38,11 +41,7 @@ function serverUnavailable(message: string, status = 503) {
   );
 }
 
-function jsonValue(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    typeof item === "bigint" ? item.toString() : item,
-  );
-}
+
 
 export async function POST(request: Request) {
   let body: RequestBody;
@@ -169,6 +168,19 @@ export async function POST(request: Request) {
       return serverUnavailable("Launch confirmed on-chain, but Supabase PostgreSQL is required to persist its receipt.", 503);
     }
 
+    // Receipt and event values hold BigInt. Convert them once, here, so the
+    // database and the JSON answer never receive a raw BigInt.
+    const receiptRecord = {
+      blockNumber: receipt.blockNumber.toString(),
+      token: launch.token,
+      curve: launch.curve,
+      creator: launch.creator,
+      configId: launch.configId.toString(),
+      configHash: launch.configHash,
+      metadataURI: launch.metadataURI,
+      protocolVersion: launch.protocolVersion,
+    };
+
     await prisma.transactionJournal.upsert({
       where: {
         chainId_transactionHash: {
@@ -189,38 +201,21 @@ export async function POST(request: Request) {
           configId: body.configId,
           configHash: body.configHash,
         },
-        receipt: JSON.parse(jsonValue({
-          blockNumber: receipt.blockNumber,
-          token: launch.token,
-          curve: launch.curve,
-          creator: launch.creator,
-          configId: launch.configId,
-          configHash: launch.configHash,
-          metadataURI: launch.metadataURI,
-        })),
+        receipt: JSON.parse(jsonText(receiptRecord)),
         settledAt: new Date(),
       },
       update: {
         status: "confirmed",
-        receipt: JSON.parse(jsonValue({
-          blockNumber: receipt.blockNumber,
-          token: launch.token,
-          curve: launch.curve,
-          creator: launch.creator,
-          configId: launch.configId,
-          configHash: launch.configHash,
-          metadataURI: launch.metadataURI,
-        })),
+        receipt: JSON.parse(jsonText(receiptRecord)),
         settledAt: new Date(),
       },
     });
 
-    return NextResponse.json({
+    return jsonResponse({
       status: "ready",
       chainId: GIWA_CHAIN_ID,
-      ...launch,
+      ...receiptRecord,
       transactionHash: receipt.transactionHash,
-      blockNumber: receipt.blockNumber.toString(),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("GIWA live launch creation failed or did not reconcile", error);

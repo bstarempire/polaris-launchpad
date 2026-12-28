@@ -14,6 +14,10 @@ import {
 } from "../../../../lib/live/giwa";
 
 export const dynamic = "force-dynamic";
+// Bound the whole read so a slow index or RPC cannot reach the platform limit.
+export const maxDuration = 15;
+// The index answered slowly in production. Fail early and answer cleanly.
+const INDEX_TIMEOUT_MS = 4_000;
 
 const curveStatusLabels: Record<number, string> = {
   1: "Trading",
@@ -34,7 +38,7 @@ export async function GET(request: Request) {
       new AmmoraDataApiClient(GIWA_DATA_API).getLaunch(
         BigInt(GIWA_CHAIN_ID),
         token,
-        AbortSignal.timeout(10_000),
+        AbortSignal.timeout(INDEX_TIMEOUT_MS),
       ),
     ]);
     if (chainId !== GIWA_CHAIN_ID) {

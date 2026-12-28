@@ -6,7 +6,7 @@ import {
 
 export const GIWA_CHAIN_ID = 91342;
 export const GIWA_RPC = "https://sepolia-rpc.giwa.io";
-export const GIWA_DATA_API = "https://ammora-giwa-sepolia-data.fly.dev";
+export const GIWA_DATA_API = process.env.GIWA_DATA_API?.trim() || "https://ammora-giwa-sepolia-data.fly.dev";
 export const GIWA_LAUNCH_FACTORY = giwaSepoliaPermissionless.contracts.launch.factory;
 export const GIWA_FEE_POLICY = giwaSepoliaPermissionless.contracts.launch.feePolicy;
 export const GIWA_CONFIG_REGISTRY = giwaSepoliaPermissionless.contracts.launch.configRegistry;
