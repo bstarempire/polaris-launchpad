@@ -65,3 +65,15 @@ npm run build
 ```
 
 Plus a manual check of the token page review panel and `/create` review step on a phone viewport.
+
+## Upload authorization (Phase 5)
+
+Both Cloudinary routes (`/api/storage/cloudinary/image`, `/api/storage/cloudinary/metadata`) accept a request only when all of these hold:
+
+1. The `Origin` host matches the `Host` header (same site).
+2. The request is inside the in-memory rate limit (5 per minute per IP).
+3. The file passes size and type checks: PNG or JPEG by file header, 1 byte to 10 MB for images, 64 KB for metadata.
+4. The request carries `x-polaris-address`, `x-polaris-issued` and `x-polaris-signature`, and the signature is a valid EIP-191 signature from that address over the exact text `Polaris upload authorization` with the content SHA-256 and the issue time.
+5. The issue time is not older than 5 minutes and not in the future. The server recomputes the SHA-256 of the received bytes, so a file changed after signing is rejected.
+
+The server never trusts a client-supplied hash for the gate; it hashes the bytes it received. Keep this order: origin, rate limit, size and type, signature.

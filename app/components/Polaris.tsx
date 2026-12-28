@@ -329,6 +329,23 @@ export function AppShell({children}:{children:React.ReactNode}) {
     clearWallet("Wallet disconnected from Polaris. The wallet may still keep its site permission; revoke it in the wallet app if you want.");
   }
 
+  const searchButtonRef=useRef<HTMLButtonElement>(null);
+  const walletButtonRef=useRef<HTMLButtonElement>(null);
+  const moreButtonRef=useRef<HTMLButtonElement>(null);
+
+  // Escape closes the open panel and puts focus back on its trigger.
+  useEffect(()=>{
+    if(!searchOpen&&!walletOpen&&!more)return;
+    function onKeyDown(event:KeyboardEvent){
+      if(event.key!=="Escape")return;
+      if(searchOpen){setSearchOpen(false);searchButtonRef.current?.focus();return}
+      if(walletOpen){setWalletOpen(false);walletButtonRef.current?.focus();return}
+      if(more){setMore(false);moreButtonRef.current?.focus()}
+    }
+    window.addEventListener("keydown",onKeyDown);
+    return()=>window.removeEventListener("keydown",onKeyDown);
+  },[searchOpen,walletOpen,more]);
+
   const menuLinks=[
     {group:"Discover",href:"/launches",label:"Launch index"},
     {group:"Discover",href:"/watchlist",label:"Watchlist"},
@@ -366,15 +383,15 @@ export function AppShell({children}:{children:React.ReactNode}) {
         {NAV_ITEMS.map(([href,label])=><Link key={href} className={isActiveRoute(pathname,href)?"active":""} href={href} aria-current={isActiveRoute(pathname,href)?"page":undefined}>{label}</Link>)}
       </nav>
       <div className="header-actions">
-        <button className="icon-button search-button" onClick={()=>{setSearchOpen(true);setMore(false)}} aria-label="Search tokens">⌕</button>
+        <button ref={searchButtonRef} className="icon-button search-button" onClick={()=>{setSearchOpen(true);setMore(false)}} aria-label="Search tokens">⌕</button>
         <Link className="create-button" href="/create">Create</Link>
         {walletAddress
-          ?<button className="wallet-button connected" onClick={()=>{setWalletOpen(!walletOpen);setMore(false)}} aria-expanded={walletOpen} aria-label={`Wallet ${walletAddress}, ${networkOk?"GIWA Sepolia":"wrong network"}`}>
+          ?<button ref={walletButtonRef} className="wallet-button connected" onClick={()=>{setWalletOpen(!walletOpen);setMore(false)}} aria-expanded={walletOpen} aria-controls="wallet-menu" aria-label={`Wallet ${walletAddress}, ${networkOk?"GIWA Sepolia":"wrong network"}`}>
             <span className="wallet-dot" style={networkOk?undefined:{background:"#e6c978",boxShadow:"0 0 8px rgba(230,201,120,.8)"}} aria-hidden="true"/>
             {walletAddress.slice(0,6)}…{walletAddress.slice(-4)}
           </button>
           :<button className="wallet-button" onClick={()=>void connectWallet()} disabled={walletBusy} aria-busy={walletBusy}>{walletBusy?"Connecting…":"Connect"}</button>}
-        <button className="more-button" onClick={()=>{setMore(!more);setWalletOpen(false)}} aria-expanded={more} aria-controls="more-menu">Menu</button>
+        <button ref={moreButtonRef} className="more-button" onClick={()=>{setMore(!more);setWalletOpen(false)}} aria-expanded={more} aria-controls="more-menu">Menu</button>
       </div>
     </header>
       {more && <div className="more-menu" id="more-menu">
@@ -383,7 +400,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
         <Link className="menu-primary" href="/rewards" onClick={()=>setMore(false)}>Points and rewards</Link>
         {Array.from(new Set(menuLinks.map(item=>item.group))).map(group=><section className="more-menu-group" key={group}><b>{group}</b>{menuLinks.filter(item=>item.group===group).map(item=><Link key={item.href} href={item.href} onClick={()=>setMore(false)}>{item.label}</Link>)}</section>)}
       </div>}
-      {walletOpen && walletAddress && <div className="wallet-menu" role="dialog" aria-label="Wallet" aria-modal="false">
+      {walletOpen && walletAddress && <div className="wallet-menu" id="wallet-menu" role="dialog" aria-label="Wallet" aria-modal="false">
         <div className="wallet-menu-head"><b>Wallet</b><button onClick={()=>setWalletOpen(false)} aria-label="Close wallet menu">×</button></div>
         <div style={{marginTop:"10px"}}><Address value={walletAddress} label="wallet address" explorerUrl={`${GIWA_EXPLORER}/address/${walletAddress}`}/></div>
         <div className="wallet-network" style={{marginTop:"12px"}}>
@@ -413,7 +430,9 @@ export function AppShell({children}:{children:React.ReactNode}) {
       </label>
     </div>
     <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId,ethBalance,wethBalance}}>
-      <main id="main">{children}</main>
+      <main id="main" tabIndex={-1}>
+        {children}
+      </main>
     </WalletContext.Provider>
     <nav className="bottom-nav" aria-label="Primary mobile">
       {NAV_ITEMS.map(([href,label])=><Link key={href} href={href} className={isActiveRoute(pathname,href)?"active":""} aria-current={isActiveRoute(pathname,href)?"page":undefined}>{label}</Link>)}
