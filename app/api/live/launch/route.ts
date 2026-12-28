@@ -136,6 +136,7 @@ export async function GET(request: Request) {
       curveStatusLabel: curveStatusLabels[state.status] ?? "Unknown",
       baseReserve: state.baseReserve.toString(),
       quoteReserve: state.quoteReserve.toString(),
+      migrationQuoteThreshold: config.config.migrationQuoteThreshold.toString(),
       quoteToken: {
         address: state.quoteToken,
         name: quoteName,

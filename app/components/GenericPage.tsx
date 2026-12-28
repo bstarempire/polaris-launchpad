@@ -37,10 +37,10 @@ function GenericPageContent({title,subtitle,kind="default"}:{title:string,subtit
  const liveMode=Boolean(wallet.address)||mode==="live";
  const operatorTab=useSyncExternalStore(subscribeToOperatorTab,getOperatorTabSnapshot,getServerOperatorTabSnapshot);
  const activeTab=kind==="operator"?operatorTab??tab:tab;
- const tabs=kind==="operator"?["Overview","Launches","Configs / fees","Capabilities","Data health","Reconciliation","Branding","Storage","Graduation","Reports","Deployment"]:kind==="creator"?["Overview","Economics","Graduation","Revenue","Releases"]:kind==="account"?["Holdings","Positions","Releases","Created","Activity"]:["Overview","Records","Actions"];
+ const tabs=kind==="create"?[]:kind==="operator"?["Overview","Launches","Configs / fees","Capabilities","Data health","Reconciliation","Branding","Storage","Graduation","Reports","Deployment"]:kind==="creator"?["Overview","Economics","Graduation","Revenue","Releases"]:kind==="account"?["Holdings","Positions","Releases","Created","Activity"]:["Overview","Records","Actions"];
  function selectTab(next:string){setTab(next);if(kind==="operator"){window.history.replaceState({}, "", `/operator?tab=${encodeURIComponent(next)}`);window.dispatchEvent(new Event(operatorTabChangeEvent))}}
  return <div className="page work-page"><div className="work-head"><div><span className="eyebrow">{kind==="operator"?"OPERATOR SETUP":liveMode?"LIVE · GIWA SEPOLIA":"DEMO · POLARIS"}</span><h1>{title}</h1><p>{subtitle}</p></div>{kind==="operator"&&<span className="role-badge">Preview is not authority</span>}</div>
- <div className="work-tabs">{tabs.map(t=><button key={t} className={activeTab===t?"active":""} onClick={()=>selectTab(t)}>{t}</button>)}</div>
+ {tabs.length>0&&<div className="work-tabs">{tabs.map(t=><button key={t} className={activeTab===t?"active":""} onClick={()=>selectTab(t)}>{t}</button>)}</div>}
  {kind==="terminal"?(liveMode?<LiveTerminal/>:<Terminal/>):kind==="account"?(liveMode?<LiveAccount/>:<Account/>):kind==="creator"?(liveMode?<LiveCreator/>:<Creator/>):kind==="vest"?(liveMode?<LiveCapabilityState title="Token releases" message="No verified GIWA Sepolia release index is integrated yet. Preview schedules are hidden in Live mode."/>:<Vest/>):kind==="operator"?<Operator tab={activeTab} liveMode={liveMode}/>:kind==="create"?<Create/>:liveMode?<LiveCapabilityState title={title} message={`No verified GIWA Sepolia data source is integrated for ${title.toLowerCase()}. Preview records are hidden in Live mode.`}/>:<DefaultContent kind={kind}/>}
  </div>
 }

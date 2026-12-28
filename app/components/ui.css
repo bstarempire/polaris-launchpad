@@ -1,0 +1,706 @@
+/* Polaris design tokens and shared primitives.
+   Loaded after globals.css so these rules win at equal specificity. */
+
+:root {
+  --p-space-1: 4px;
+  --p-space-2: 8px;
+  --p-space-3: 12px;
+  --p-space-4: 16px;
+  --p-space-5: 24px;
+  --p-space-6: 32px;
+
+  --p-radius-sm: 8px;
+  --p-radius-md: 12px;
+  --p-radius-lg: 16px;
+  --p-radius-pill: 999px;
+
+  --p-text-xs: 11px;
+  --p-text-sm: 12px;
+  --p-text-md: 14px;
+  --p-text-lg: 17px;
+
+  --p-panel: rgba(15, 18, 33, 0.8);
+  --p-panel-solid: #10121f;
+  --p-focus: #8fe6d6;
+  --p-positive: #6fe0c4;
+  --p-negative: #f2a3b5;
+  --p-warning: #e6c978;
+}
+
+/* Keyboard focus must stay visible on every control. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--p-focus);
+  outline-offset: 2px;
+  border-radius: var(--p-radius-sm);
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 200;
+  padding: 10px 14px;
+  background: #0b0d18;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-sm);
+  color: #fff;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* Status badge */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-pill);
+  color: #bfc5d8;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status-badge.live {
+  color: #7ce3cf;
+  border-color: rgba(99, 220, 202, 0.45);
+  background: rgba(99, 220, 202, 0.08);
+}
+
+.status-badge.demo {
+  color: #e6c978;
+  border-color: rgba(230, 201, 120, 0.45);
+  background: rgba(230, 201, 120, 0.08);
+}
+
+.status-badge.ok {
+  color: var(--p-positive);
+  border-color: rgba(111, 224, 196, 0.45);
+}
+
+.status-badge.warn {
+  color: var(--p-warning);
+  border-color: rgba(230, 201, 120, 0.45);
+}
+
+.status-badge.blocked {
+  color: var(--p-negative);
+  border-color: rgba(242, 163, 181, 0.45);
+}
+
+/* Address with copy and explorer actions */
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.address code {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  color: #e6e8f2;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: var(--p-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.address .copy-button {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-sm);
+  background: transparent;
+  color: #b9bfd2;
+  font-size: var(--p-text-xs);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.address .copy-button:hover {
+  color: #fff;
+  border-color: rgba(187, 198, 255, 0.35);
+}
+
+/* Wallet button states */
+.wallet-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--p-positive);
+  box-shadow: 0 0 8px rgba(111, 224, 196, 0.8);
+  flex: none;
+}
+
+.wallet-wrong-network {
+  color: var(--p-warning);
+}
+
+/* Mode bar */
+.modebar .mode-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.modebar .mode-status small {
+  color: #8f96ad;
+  font-size: var(--p-text-xs);
+}
+
+/* Menu trigger inside the More panel */
+.more-menu > button.menu-primary {
+  display: inline-block;
+  margin: 0 7px 8px 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-sm);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Bottom navigation is mobile only. */
+.bottom-nav {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .app-shell main {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    background: rgba(7, 9, 20, 0.95);
+    backdrop-filter: blur(16px);
+  }
+
+  .bottom-nav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 54px;
+    padding: 6px 2px;
+    border-top: 2px solid transparent;
+    color: #a7adc0;
+    font-size: var(--p-text-xs);
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+  }
+
+  .bottom-nav a.active {
+    color: #fff;
+    border-top-color: var(--teal);
+    background: rgba(99, 220, 202, 0.07);
+  }
+
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+
+  .more-menu {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    top: 68px;
+    width: auto;
+    max-height: 72vh;
+    overflow: auto;
+    padding: 8px;
+  }
+
+  .more-menu > a,
+  .more-menu > button.menu-primary {
+    display: block;
+    width: 100%;
+    margin: 0 0 8px;
+    text-align: left;
+  }
+
+  .more-menu-group {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 4px;
+  }
+
+  .more-menu-group a {
+    padding: 10px 8px;
+  }
+}
+
+@media (max-width: 900px) {
+  .topbar {
+    gap: 10px;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .header-actions .create-button {
+    display: none;
+  }
+
+  .header-actions .wallet-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 10px;
+    font-size: var(--p-text-sm);
+  }
+
+  .header-actions button,
+  .header-actions .more-button {
+    height: 38px;
+    padding: 0 10px;
+  }
+
+  .brand b {
+    font-size: 17px;
+  }
+
+  .modebar {
+    height: auto;
+    min-height: 40px;
+    padding: 6px 12px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .modebar label {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--p-text-xs);
+  }
+
+  /* Stack the source controls so long notes stay readable. */
+  .live-tools {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .live-tools > button {
+    width: 100%;
+  }
+
+  /* Horizontal tab rows must not show a scrollbar on a phone. */
+  .tabs,
+  .work-tabs,
+  .research-tabs {
+    scrollbar-width: none;
+  }
+
+  .tabs::-webkit-scrollbar,
+  .work-tabs::-webkit-scrollbar,
+  .research-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .modebar select {
+    padding: 4px 6px;
+  }
+}
+
+@media (max-width: 520px) {
+  .header-actions .search-button {
+    display: none;
+  }
+
+  .brand {
+    min-width: 0;
+  }
+
+  .brand small {
+    display: none;
+  }
+
+  .modebar .mode-status small {
+    display: none;
+  }
+
+  .modebar label {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 700px) {
+  /* Create and other two-column work layouts stack at full width. */
+  .create-layout {
+    align-items: stretch;
+  }
+
+  .create-layout > * {
+    width: 100%;
+  }
+}
+
+/* overflow-x: hidden on html/body stops position: sticky from working.
+   clip keeps the same no-scroll guarantee and leaves sticky intact. */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* Token detail cards, contract list and sticky trade panel. */
+.launch-mark {
+  --token: #63dcca;
+}
+
+.identity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.detail-meta {
+  margin: 6px 0 0;
+  color: #8f96ad;
+  font-size: var(--p-text-xs);
+  line-height: 1.5;
+}
+
+.detail-page .chart-card {
+  border-radius: var(--p-radius-lg);
+}
+
+.detail-page .chart-card .empty-state {
+  padding: 24px 16px;
+}
+
+.detail-card {
+  margin-top: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-lg);
+  background: rgba(12, 14, 27, 0.82);
+}
+
+.detail-card h3 {
+  margin: 0 0 10px;
+  font-family: Georgia, serif;
+  font-size: 16px;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.info-grid > div {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-sm);
+}
+
+.info-grid span {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.info-grid b {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--p-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.contract-list {
+  display: grid;
+  gap: 8px;
+}
+
+.contract-list > div {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-sm);
+}
+
+.contract-list > div > span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.panel-note {
+  margin: 10px 0 0;
+  color: #8f96ad;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (min-width: 901px) {
+  .detail-page .trade-panel {
+    position: sticky;
+    top: 122px;
+    align-self: start;
+    max-height: calc(100vh - 138px);
+    overflow: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .detail-page .detail-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .detail-page .identity h1 {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
+
+  .detail-page .detail-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 4px;
+    font-size: var(--p-text-xs);
+  }
+
+  .detail-page .trade-panel {
+    order: 0;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Only the selected data source keeps the gradient fill. */
+.live-tools button:not(.active-view) {
+  background: transparent;
+  color: #bfc3d4;
+}
+
+/* Discover feed: cards are the phone view, tables are the desktop view. */
+.discover-cards {
+  display: none;
+}
+
+.live-status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-progress {
+  margin-top: 10px;
+}
+
+.card-progress > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.card-progress b {
+  color: #fff;
+  font-size: 11px;
+}
+
+.card-note {
+  margin: 10px 0 0;
+  color: #8f96ad;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.live-launch-card h3 {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.filter-panel {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.filter-field {
+  display: flex;
+  min-width: 148px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filter-field > span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.filter-field select {
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-sm);
+  background: #0b0d19;
+  color: #fff;
+  font: inherit;
+  font-size: var(--p-text-sm);
+}
+
+.filter-field input[type="range"] {
+  height: 36px;
+  accent-color: var(--teal);
+}
+
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.empty-state > b {
+  color: #fff;
+}
+
+.empty-state > p {
+  max-width: 56ch;
+  margin: 0;
+  color: #a7adc0;
+  font-size: var(--p-text-sm);
+  line-height: 1.5;
+}
+
+.empty-state.blocked > b {
+  color: var(--p-negative);
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.empty-actions button {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-sm);
+  background: #111322;
+  color: #fff;
+  font: inherit;
+  font-size: var(--p-text-sm);
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .discover-cards {
+    display: grid;
+  }
+
+  .discover-table,
+  .view-toggle {
+    display: none;
+  }
+
+  .toolbar-actions button:not(.view-toggle) {
+    width: auto;
+    padding: 0 10px;
+  }
+
+  .filter-panel {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filter-panel > button {
+    width: 100%;
+  }
+
+  .feed-footer {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  /* The featured row scrolls sideways without a visible scrollbar. */
+  .featured-track {
+    scrollbar-width: none;
+  }
+
+  .featured-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .token-card {
+    min-height: 0;
+  }
+}
+
+/* Wallet menu becomes a bottom sheet on phones. */
+@media (max-width: 700px) {
+  .wallet-menu {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    z-index: 60;
+    width: auto;
+    max-height: 76vh;
+    overflow: auto;
+    padding: 16px;
+    border-radius: var(--p-radius-lg);
+  }
+
+  .wallet-menu .wallet-balances span {
+    padding: 10px;
+  }
+
+  .wallet-menu > a {
+    padding: 12px 0;
+  }
+}

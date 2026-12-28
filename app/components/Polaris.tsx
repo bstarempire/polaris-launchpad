@@ -6,6 +6,7 @@ import { createContext, useCallback, useEffect, useRef, useState, useSyncExterna
 import { createPublicClient, formatEther, formatUnits, http } from "viem";
 import { giwaSepoliaPermissionless } from "@ammora-protocol/sdk";
 import { GIWA_RPC } from "../../lib/live/giwa";
+import { Address, StatusBadge } from "./ui";
 
 export type InjectedProvider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -26,6 +27,8 @@ declare global {
     ethereum?: InjectedProvider;
   }
 }
+
+const GIWA_EXPLORER = "https://sepolia-explorer.giwa.io";
 
 export const WETH_ADDRESS = giwaSepoliaPermissionless.contracts.tokens.wrappedNative as `0x${string}`;
 export const LIVE_MODE_STORAGE_KEY = "polaris-app-mode-v2";
@@ -53,6 +56,8 @@ export const TOKENS = [
 ];
 
 export type Token = (typeof TOKENS)[number];
+
+const SCENARIOS = ["live", "visitor", "holder", "creator", "recipient", "operator"] as const;
 
 const localStorageChangeEvent = "polaris-local-storage-change";
 
@@ -93,10 +98,40 @@ export function NorthStar({small=false}:{small?:boolean}) {
   return <span className={small ? "northstar small" : "northstar"} aria-hidden="true"><i /></span>;
 }
 
+export function walletErrorMessage(error: unknown, action: string) {
+  const code = (error as { code?: number })?.code;
+  switch (code) {
+    case 4001:
+      return `${action} was rejected in the wallet. Nothing was sent.`;
+    case -32002:
+      return "A wallet request is already open. Open your wallet app to continue.";
+    case 4900:
+      return "The wallet is disconnected. Reconnect it and try again.";
+    case 4901:
+      return "The wallet is not on GIWA Sepolia. Switch or add the network, then try again.";
+    case 4100:
+      return "The wallet has not authorized this account. Connect again to approve it.";
+    default:
+      return `${action} could not be completed. Try again.`;
+  }
+}
+
+const NAV_ITEMS = [
+  ["/", "Discover"],
+  ["/terminal", "Terminal"],
+  ["/creator", "Creator"],
+  ["/rewards", "Rewards"],
+  ["/portfolio", "Portfolio"],
+] as const;
+
+function isActiveRoute(pathname: string, href: string) {
+  return pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+}
+
 export function AppShell({children}:{children:React.ReactNode}) {
   const pathname=usePathname();
   const savedScenario=useStoredValue(LIVE_MODE_STORAGE_KEY,"live");
-  const scenario=["live","visitor","holder","creator","recipient","operator"].includes(savedScenario)?savedScenario:"live";
+  const scenario=SCENARIOS.includes(savedScenario as typeof SCENARIOS[number])?savedScenario:"live";
   const [searchOpen,setSearchOpen]=useState(false);
   const [query,setQuery]=useState("");
   const [more,setMore]=useState(false);
@@ -110,10 +145,16 @@ export function AppShell({children}:{children:React.ReactNode}) {
   const [wethBalance,setWethBalance]=useState("");
   const [walletOpen,setWalletOpen]=useState(false);
   const [walletBusy,setWalletBusy]=useState(false);
+  const [switching,setSwitching]=useState(false);
   const providerRef=useRef<InjectedProvider|null>(null);
+  const addressRef=useRef("");
+  const chainRef=useRef<number|null>(null);
+  const detachRef=useRef<(()=>void)|null>(null);
+
   useEffect(()=>{
     if(walletAddress&&scenario!=="live")setStoredValue(LIVE_MODE_STORAGE_KEY,"live");
   },[scenario,walletAddress]);
+
   useEffect(()=>{
     const onProvider=(event:Event)=>{
       const detail=(event as CustomEvent<{provider:InjectedProvider}>).detail;
@@ -126,20 +167,168 @@ export function AppShell({children}:{children:React.ReactNode}) {
       if(!selectedProvider)return;
       try{
         const accounts=await selectedProvider.request({method:"eth_accounts"}) as string[];
+        if(!accounts?.length)return;
         const chainHex=await selectedProvider.request({method:"eth_chainId"}) as string;
-        if(accounts?.length){
-          providerRef.current=selectedProvider;setProvider(selectedProvider);
-          setWalletAddress(accounts[0]);
-          const currentChain=Number.parseInt(chainHex,16);setChainId(currentChain);
-          void readBalances(selectedProvider,accounts[0],currentChain);
-        }
-      }catch{}
+        const currentChain=Number.parseInt(chainHex,16);
+        providerRef.current=selectedProvider;
+        setProvider(selectedProvider);
+        setWalletAddress(accounts[0]);
+        addressRef.current=accounts[0];
+        setChainId(currentChain);
+        chainRef.current=currentChain;
+        attachWalletListeners(selectedProvider);
+        await readBalances(selectedProvider,accounts[0],currentChain);
+      }catch{
+        // An unauthorized wallet stays disconnected until the user asks to connect.
+      }
     },250);
-    return()=>{window.clearTimeout(reconnectTimer);window.removeEventListener("eip6963:announceProvider",onProvider)};
+    return()=>{
+      window.clearTimeout(reconnectTimer);
+      window.removeEventListener("eip6963:announceProvider",onProvider);
+      detachRef.current?.();
+      detachRef.current=null;
+    };
   },[]);
-  const nav=[
-    ["/","Discover"],["/terminal","Terminal"],["/creator","Creator"],["/rewards","Rewards"],["/portfolio","Portfolio"]
-  ];
+
+  function clearWallet(message:string){
+    addressRef.current="";
+    chainRef.current=null;
+    detachRef.current?.();
+    detachRef.current=null;
+    setWalletAddress("");
+    setChainId(null);
+    setEthBalance("");
+    setWethBalance("");
+    setWalletOpen(false);
+    setProvider(null);
+    providerRef.current=null;
+    if(message)setNotice(message);
+  }
+
+  function attachWalletListeners(selected:InjectedProvider){
+    detachRef.current?.();
+    const onAccounts=(...args:unknown[])=>{
+      const next=(args[0] as string[]|undefined)??[];
+      if(!next.length){
+        clearWallet("The wallet removed this account. Connect again to continue.");
+        return;
+      }
+      addressRef.current=next[0];
+      setWalletAddress(next[0]);
+      const currentChain=chainRef.current;
+      if(currentChain!==null)void readBalances(selected,next[0],currentChain);
+    };
+    const onChain=(...args:unknown[])=>{
+      const next=Number.parseInt(String(args[0]),16);
+      if(Number.isNaN(next))return;
+      chainRef.current=next;
+      setChainId(next);
+      const address=addressRef.current;
+      if(address){
+        if(next===91342)void readBalances(selected,address,next);
+        else{setEthBalance("");setWethBalance("")}
+      }
+      setNotice(next===91342?"Network changed to GIWA Sepolia.":"The wallet changed network. Switch to GIWA Sepolia to use live actions.");
+    };
+    const onDisconnect=()=>clearWallet("The wallet disconnected. Connect again to continue.");
+    selected.on?.("accountsChanged",onAccounts);
+    selected.on?.("chainChanged",onChain);
+    selected.on?.("disconnect",onDisconnect);
+    detachRef.current=()=>{
+      selected.removeListener?.("accountsChanged",onAccounts);
+      selected.removeListener?.("chainChanged",onChain);
+      selected.removeListener?.("disconnect",onDisconnect);
+    };
+  }
+
+  function changeScenario(v:string){
+    if(walletAddress&&v!=="live")return;
+    if(SCENARIOS.includes(v as typeof SCENARIOS[number]))setStoredValue(LIVE_MODE_STORAGE_KEY,v);
+  }
+
+  async function readBalances(selectedProvider:InjectedProvider,address:string,currentChain:number){
+    if(currentChain!==91342){setEthBalance("");setWethBalance("");return}
+    try{
+      const client=createPublicClient({transport:http(GIWA_RPC,{timeout:12000,retryCount:1})});
+      const [eth,weth]=await Promise.all([
+        client.getBalance({address:address as `0x${string}`}),
+        client.readContract({address:WETH_ADDRESS,abi:ERC20_BALANCE_ABI,functionName:"balanceOf",args:[address as `0x${string}`]}),
+      ]);
+      setEthBalance(formatEther(eth));
+      setWethBalance(formatUnits(weth,18));
+    }catch{
+      setNotice("Live balance read is unavailable. Your wallet stays connected.");
+    }
+  }
+
+  async function switchGiwa(selectedProvider:InjectedProvider){
+    setSwitching(true);
+    try{
+      const chainHex=`0x${(91342).toString(16)}`;
+      try{
+        await selectedProvider.request({method:"wallet_switchEthereumChain",params:[{chainId:chainHex}]});
+      }catch(error){
+        if((error as {code?:number})?.code!==4902)throw error;
+        await selectedProvider.request({method:"wallet_addEthereumChain",params:[{
+          chainId:chainHex,
+          chainName:"GIWA Sepolia",
+          nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},
+          rpcUrls:[GIWA_RPC],
+          blockExplorerUrls:[GIWA_EXPLORER],
+        }]});
+      }
+      const next=Number.parseInt(await selectedProvider.request({method:"eth_chainId"}) as string,16);
+      if(next!==91342)throw new Error("The wallet did not switch to GIWA Sepolia.");
+      chainRef.current=next;
+      setChainId(next);
+      if(addressRef.current)await readBalances(selectedProvider,addressRef.current,next);
+      setNotice("Network switched to GIWA Sepolia (91342).");
+    }catch(error){
+      setNotice(walletErrorMessage(error,"Network switch"));
+    }finally{
+      setSwitching(false);
+    }
+  }
+
+  async function connectWallet(){
+    if(walletBusy)return;
+    setWalletBusy(true);
+    setNotice("");
+    try{
+      const selectedProvider=providerRef.current||window.ethereum;
+      if(!selectedProvider){
+        setNotice("This browser has no wallet. Open Polaris inside your wallet app, or install MetaMask or Rabby, then try again.");
+        return;
+      }
+      const accounts=await selectedProvider.request({method:"eth_requestAccounts"}) as string[];
+      if(!accounts?.length){
+        setNotice("The wallet did not share an account. Open the wallet and approve the connection.");
+        return;
+      }
+      providerRef.current=selectedProvider;
+      setProvider(selectedProvider);
+      const address=accounts[0];
+      addressRef.current=address;
+      setWalletAddress(address);
+      const currentChain=Number.parseInt(await selectedProvider.request({method:"eth_chainId"}) as string,16);
+      chainRef.current=currentChain;
+      setChainId(currentChain);
+      attachWalletListeners(selectedProvider);
+      if(currentChain!==91342)await switchGiwa(selectedProvider);
+      else await readBalances(selectedProvider,address,currentChain);
+      setNotice(`Wallet connected: ${address.slice(0,6)}…${address.slice(-4)}`);
+      setWalletOpen(true);
+    }catch(error){
+      setNotice(walletErrorMessage(error,"Wallet connection"));
+    }finally{
+      setWalletBusy(false);
+    }
+  }
+
+  function disconnectWallet(){
+    clearWallet("Wallet disconnected from Polaris. The wallet may still keep its site permission; revoke it in the wallet app if you want.");
+  }
+
   const menuLinks=[
     {group:"Discover",href:"/launches",label:"Launch index"},
     {group:"Discover",href:"/watchlist",label:"Watchlist"},
@@ -153,11 +342,11 @@ export function AppShell({children}:{children:React.ReactNode}) {
     {group:"Creator",href:`/creator/91342/${TOKENS[0].address}`,label:"Launch manager"},
     {group:"Earnings",href:"/revenue",label:"Revenue"},
     {group:"Earnings",href:"/vesting",label:"Token releases"},
-    {group:"Earnings",href:"/vesting/91342/0x0000000000000000000000000000000000000001",label:"Release detail"},
+    {group:"Earnings",href:`/vesting/91342/0x0000000000000000000000000000000000000001`,label:"Release detail"},
     {group:"Liquidity & earn",href:"/liquidity",label:"Liquidity"},
     {group:"Liquidity & earn",href:`/liquidity/91342/concentrated/sample-position`,label:"Position detail"},
     {group:"Liquidity & earn",href:"/earn",label:"Earn programs"},
-    {group:"Liquidity & earn",href:"/earn/vault/91342/0x0000000000000000000000000000000000000002",label:"Program detail"},
+    {group:"Liquidity & earn",href:`/earn/vault/91342/0x0000000000000000000000000000000000000002`,label:"Program detail"},
     {group:"Transactions",href:`/transactions/91342/0x${"2".repeat(64)}`,label:"Receipt recovery"},
     {group:"Tools",href:"/settings",label:"Settings"},
     {group:"Tools",href:"/get-started",label:"Get started"},
@@ -166,117 +355,73 @@ export function AppShell({children}:{children:React.ReactNode}) {
     {group:"Tools",href:"/privacy",label:"Privacy"},
     {group:"Tools",href:"/operator",label:"Operator"},
   ];
-  function changeScenario(v:string){
-    if(walletAddress&&v!=="live")return;
-    if(["live","visitor","holder","creator","recipient","operator"].includes(v))setStoredValue(LIVE_MODE_STORAGE_KEY,v);
-  }
-  async function readBalances(selectedProvider:InjectedProvider,address:string,currentChain:number){
-    if(currentChain!==91342){setEthBalance("");setWethBalance("");return}
-    try{
-      const client=createPublicClient({transport:http(GIWA_RPC,{timeout:12000,retryCount:1})});
-      const [eth,weth]=await Promise.all([
-        client.getBalance({address:address as `0x${string}`}),
-        client.readContract({address:WETH_ADDRESS,abi:ERC20_BALANCE_ABI,functionName:"balanceOf",args:[address as `0x${string}`]}),
-      ]);
-      setEthBalance(formatEther(eth));
-      setWethBalance(formatUnits(weth,18));
-    }catch{
-      setNotice("Live balance read unavailable. Wallet remains connected.");
-    }
-  }
-  async function switchGiwa(selectedProvider:InjectedProvider){
-    const chainHex=`0x${(91342).toString(16)}`;
-    try{
-      await selectedProvider.request({method:"wallet_switchEthereumChain",params:[{chainId:chainHex}]});
-    }catch(error){
-      const code=(error as {code?:number})?.code;
-      if(code===4902){
-        await selectedProvider.request({method:"wallet_addEthereumChain",params:[{
-          chainId:chainHex,
-          chainName:"GIWA Sepolia",
-          nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},
-          rpcUrls:[GIWA_RPC],
-          blockExplorerUrls:["https://sepolia-explorer.giwa.io"],
-        }]});
-      }else{
-        throw error;
-      }
-    }
-    const next=await selectedProvider.request({method:"eth_chainId"}) as string;
-    const nextId=Number.parseInt(next,16);
-    setChainId(nextId);
-    if(walletAddress)await readBalances(selectedProvider,walletAddress,nextId);
-  }
-  async function connectWallet(){
-    setWalletBusy(true);
-    try{
-      const selectedProvider=providerRef.current||window.ethereum;
-      if(!selectedProvider){setNotice("No injected wallet found. Install MetaMask or Rabby, then retry.");setWalletBusy(false);return}
-      providerRef.current=selectedProvider;setProvider(selectedProvider);
-      const accounts=await selectedProvider.request({method:"eth_requestAccounts"}) as string[];
-      if(!accounts?.length){setNotice("Wallet connection was not authorized.");setWalletBusy(false);return}
-      const address=accounts[0];setWalletAddress(address);
-      const chainHex=await selectedProvider.request({method:"eth_chainId"}) as string;
-      const currentChain=Number.parseInt(chainHex,16);setChainId(currentChain);
-      if(currentChain!==91342)await switchGiwa(selectedProvider);
-      else await readBalances(selectedProvider,address,currentChain);
-      setNotice(`Wallet connected: ${address.slice(0,6)}…${address.slice(-4)}`);
-      setWalletOpen(true);
-      const onAccounts=(...args:unknown[])=>{
-        const next=(args[0] as string[]|undefined)||[];
-        if(!next.length){setWalletAddress("");setEthBalance("");setWethBalance("");setChainId(null);setWalletOpen(false)}
-        else{const address=next[0];setWalletAddress(address);if(providerRef.current)void readBalances(providerRef.current,address,chainId||91342)}
-      };
-      const onChain=(...args:unknown[])=>{const hex=String(args[0]);const next=Number.parseInt(hex,16);setChainId(next);if(walletAddress)void readBalances(selectedProvider,walletAddress,next)};
-      selectedProvider.on?.("accountsChanged",onAccounts);
-      selectedProvider.on?.("chainChanged",onChain);
-    }catch(error){
-      const code=(error as {code?:number})?.code;
-      setNotice(code===4001?"Wallet connection rejected. Retry when ready.":code===-32002?"A wallet request is already pending. Open your wallet.":"Wallet connection could not be completed.");
-    }finally{setWalletBusy(false)}
-  }
-  async function disconnectWallet(){
-    setWalletAddress("");setEthBalance("");setWethBalance("");setChainId(null);setWalletOpen(false);setProvider(null);
-    setNotice("Wallet disconnected from Polaris. Wallet-site permissions may still exist in the wallet.");
-  }
   const results=activeScenario==="live"?[]:TOKENS.filter(t=>`${t.name} ${t.symbol} ${t.address}`.toLowerCase().includes(query.toLowerCase()));
+  const networkOk=chainId===91342;
+
   return <div className="app-shell">
+    <a className="skip-link" href="#main">Skip to content</a>
     <header className="topbar">
       <Link className="brand" href="/" aria-label="Polaris home"><NorthStar small/><span><b>Polaris</b><small>Launches rise from the dark.</small></span></Link>
-      <nav className="primary-nav">
-        {nav.map(([href,label])=><Link key={href} className={pathname===href?"active":""} href={href}>{label}</Link>)}
+      <nav className="primary-nav" aria-label="Primary">
+        {NAV_ITEMS.map(([href,label])=><Link key={href} className={isActiveRoute(pathname,href)?"active":""} href={href} aria-current={isActiveRoute(pathname,href)?"page":undefined}>{label}</Link>)}
       </nav>
       <div className="header-actions">
-        <button className="icon-button search-button" onClick={()=>setSearchOpen(true)} aria-label="Search">⌕</button>
+        <button className="icon-button search-button" onClick={()=>{setSearchOpen(true);setMore(false)}} aria-label="Search tokens">⌕</button>
         <Link className="create-button" href="/create">Create</Link>
-        {walletAddress?<button className="wallet-button connected" onClick={()=>setWalletOpen(!walletOpen)}>{walletAddress.slice(0,6)}…{walletAddress.slice(-4)}</button>:<button className="wallet-button" onClick={connectWallet} disabled={walletBusy}>{walletBusy?"Connecting…":"Connect wallet"}</button>}
-        <button className="more-button" onClick={()=>setMore(!more)} aria-expanded={more}>More</button>
+        {walletAddress
+          ?<button className="wallet-button connected" onClick={()=>{setWalletOpen(!walletOpen);setMore(false)}} aria-expanded={walletOpen} aria-label={`Wallet ${walletAddress}, ${networkOk?"GIWA Sepolia":"wrong network"}`}>
+            <span className="wallet-dot" style={networkOk?undefined:{background:"#e6c978",boxShadow:"0 0 8px rgba(230,201,120,.8)"}} aria-hidden="true"/>
+            {walletAddress.slice(0,6)}…{walletAddress.slice(-4)}
+          </button>
+          :<button className="wallet-button" onClick={()=>void connectWallet()} disabled={walletBusy} aria-busy={walletBusy}>{walletBusy?"Connecting…":"Connect"}</button>}
+        <button className="more-button" onClick={()=>{setMore(!more);setWalletOpen(false)}} aria-expanded={more} aria-controls="more-menu">Menu</button>
       </div>
-      {more && <div className="more-menu">
-        <Link className="menu-primary" href="/terminal">Lifecycle terminal</Link>
-        <Link className="menu-primary" href="/rewards">Points and rewards</Link>
+    </header>
+      {more && <div className="more-menu" id="more-menu">
+        <button className="menu-primary" onClick={()=>{setMore(false);setSearchOpen(true)}}>Search tokens</button>
+        <Link className="menu-primary" href="/terminal" onClick={()=>setMore(false)}>Lifecycle terminal</Link>
+        <Link className="menu-primary" href="/rewards" onClick={()=>setMore(false)}>Points and rewards</Link>
         {Array.from(new Set(menuLinks.map(item=>item.group))).map(group=><section className="more-menu-group" key={group}><b>{group}</b>{menuLinks.filter(item=>item.group===group).map(item=><Link key={item.href} href={item.href} onClick={()=>setMore(false)}>{item.label}</Link>)}</section>)}
       </div>}
-      {walletOpen && walletAddress && <div className="wallet-menu" role="dialog" aria-label="Wallet menu">
-        <div className="wallet-menu-head"><b>Connected wallet</b><button onClick={()=>setWalletOpen(false)} aria-label="Close wallet menu">×</button></div>
-        <code>{walletAddress}</code>
-        <div className="wallet-network"><span>{chainId===91342?"GIWA Sepolia":"Wrong network"}</span><b>{chainId===91342?String(chainId):chainId??"Unknown"}</b></div>
-        {chainId!==91342&&<button className="switch-network" onClick={()=>provider&&void switchGiwa(provider)}>Switch to GIWA Sepolia</button>}
-        <div className="wallet-balances"><span>ETH<b>{ethBalance||"Unavailable"}</b></span><span>WETH<b>{wethBalance||"Unavailable"}</b></span></div>
-        <Link href="/portfolio">Portfolio</Link><Link href="/activity">Activity</Link><Link href="/get-started">Funding help</Link>
+      {walletOpen && walletAddress && <div className="wallet-menu" role="dialog" aria-label="Wallet" aria-modal="false">
+        <div className="wallet-menu-head"><b>Wallet</b><button onClick={()=>setWalletOpen(false)} aria-label="Close wallet menu">×</button></div>
+        <div style={{marginTop:"10px"}}><Address value={walletAddress} label="wallet address" explorerUrl={`${GIWA_EXPLORER}/address/${walletAddress}`}/></div>
+        <div className="wallet-network" style={{marginTop:"12px"}}>
+          <span>Network</span>
+          <StatusBadge tone={networkOk?"live":"warn"}>{networkOk?"GIWA Sepolia":chainId?`Chain ${chainId}`:"Unknown"}</StatusBadge>
+        </div>
+        {!networkOk&&<button className="switch-network" onClick={()=>provider&&void switchGiwa(provider)} disabled={switching} aria-busy={switching}>{switching?"Switching…":"Switch to GIWA Sepolia"}</button>}
+        <div className="wallet-balances"><span>ETH<b>{ethBalance||(networkOk?"Unavailable":"Wrong network")}</b></span><span>WETH<b>{wethBalance||(networkOk?"Unavailable":"Wrong network")}</b></span></div>
+        <small style={{display:"block",color:"#8f96ad",fontSize:"11px",lineHeight:"1.5"}}>{networkOk?"Balances read from the GIWA Sepolia RPC.":"Live actions need GIWA Sepolia."}</small>
+        <Link href="/portfolio" onClick={()=>setWalletOpen(false)}>Portfolio</Link>
+        <Link href="/activity" onClick={()=>setWalletOpen(false)}>Activity</Link>
+        <Link href="/get-started" onClick={()=>setWalletOpen(false)}>Funding help</Link>
         <button className="disconnect" onClick={disconnectWallet}>Disconnect</button>
+        <small style={{display:"block",marginTop:"10px",color:"#8f96ad",fontSize:"11px",lineHeight:"1.5"}}>Disconnecting here does not revoke the wallet-site permission inside your wallet app.</small>
       </div>}
-    </header>
-    <div className="modebar"><span className="demo-dot"/> {liveMode?"LIVE":"DEMO"} <b>GIWA Sepolia</b><span>91342</span><label>Preview scenario
-      <select value={activeScenario} onChange={e=>changeScenario(e.target.value)}><option value="live">Live (On-Chain)</option>{!walletAddress&&<><option value="visitor">Visitor</option><option value="holder">Holder</option><option value="creator">Creator</option><option value="recipient">Release recipient</option><option value="operator">Operator</option></>}</select>
-    </label></div>
+    <div className="modebar">
+      <div className="mode-status">
+        <StatusBadge tone={liveMode?"live":"demo"}>{liveMode?"LIVE":"DEMO"}</StatusBadge>
+        <b>GIWA Sepolia</b>
+        <small>{liveMode?"91342 · on-chain reads":scenario==="live"?"91342":"91342 · sample data"}</small>
+      </div>
+      <label>Preview scenario
+        <select value={activeScenario} onChange={e=>changeScenario(e.target.value)} aria-label="Preview scenario">
+          <option value="live">Live (on-chain)</option>
+          {!walletAddress&&<><option value="visitor">Visitor</option><option value="holder">Holder</option><option value="creator">Creator</option><option value="recipient">Release recipient</option><option value="operator">Operator</option></>}
+        </select>
+      </label>
+    </div>
     <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId,ethBalance,wethBalance}}>
-      <main>{children}</main>
+      <main id="main">{children}</main>
     </WalletContext.Provider>
-    {notice && <div className="toast" role="status">{notice}<button onClick={()=>setNotice("")}>×</button></div>}
-    {searchOpen && <div className="dialog-backdrop" onMouseDown={()=>setSearchOpen(false)}><div className="search-dialog" onMouseDown={e=>e.stopPropagation()}>
-      <div className="search-head"><span>Search Polaris</span><button onClick={()=>setSearchOpen(false)}>×</button></div>
-      <input autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, symbol or contract"/>
+    <nav className="bottom-nav" aria-label="Primary mobile">
+      {NAV_ITEMS.map(([href,label])=><Link key={href} href={href} className={isActiveRoute(pathname,href)?"active":""} aria-current={isActiveRoute(pathname,href)?"page":undefined}>{label}</Link>)}
+    </nav>
+    {notice && <div className="toast" role="status"><span style={{paddingRight:"12px"}}>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss message">×</button></div>}
+    {searchOpen && <div className="dialog-backdrop" onMouseDown={()=>setSearchOpen(false)}><div className="search-dialog" onMouseDown={e=>e.stopPropagation()} role="dialog" aria-label="Search Polaris">
+      <div className="search-head"><span>Search Polaris</span><button onClick={()=>setSearchOpen(false)} aria-label="Close search">×</button></div>
+      <input autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, symbol or contract" aria-label="Search token name, symbol or contract"/>
       <div className="search-results">{activeScenario==="live"?<p>Live launch search is available from the <Link href="/launches" onClick={()=>setSearchOpen(false)}>Launch index</Link>.</p>:results.map(t=><Link key={t.address} href={`/launch/91342/${t.address}`} onClick={()=>setSearchOpen(false)}><TokenMark token={t}/><span><b>{t.name}</b><small>{t.symbol} · GIWA Sepolia</small></span></Link>)}</div>
     </div></div>}
   </div>

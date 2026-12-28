@@ -39,4 +39,7 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
+# next-env.d.ts is committed so a fresh clone passes `tsc` before the first build.
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/

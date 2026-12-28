@@ -37,6 +37,7 @@ import {
   GIWA_CHAIN_ID,
   LIVE_ERC20_ABI,
 } from "../../../../lib/live/giwa";
+import { Address as AddressControl, StatusBadge } from "../../../components/ui";
 
 type LiveLaunch = {
   status: "ready" | "blocked";
@@ -57,6 +58,7 @@ type LiveLaunch = {
   curveStatusLabel: string;
   baseReserve: string;
   quoteReserve: string;
+  migrationQuoteThreshold: string;
   quoteToken: { address: Address; name: string; symbol: string; decimals: number };
   canonicalPool: Address;
   tradeCandidate: boolean;
@@ -97,10 +99,17 @@ const formatRaw = (value: bigint, decimals: number, precision = 6) => {
   return fraction ? `${whole}.${fraction.slice(0, precision).replace(/0+$/, "") || "0"}` : whole;
 };
 
+/** Formats a ratio of curve reserves. Returns a dash when the value is not usable. */
+function formatRatio(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return "—";
+  if (value >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (value >= 1) return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  return value.toFixed(10).replace(/0+$/, "").replace(/\.$/, "") || "0";
+}
+
 function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
   const [tab, setTab] = useState("Chart");
   const [side, setSide] = useState("Buy");
-  const [amount, setAmount] = useState("");
   const chartRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -110,10 +119,11 @@ function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
       height: chartRef.current.clientHeight || 360,
       layout: { background: { color: "transparent" }, textColor: "#8f96ad" },
       grid: { vertLines: { color: "rgba(255,255,255,.04)" }, horzLines: { color: "rgba(255,255,255,.04)" } },
-      rightPriceScale: { borderColor: "rgba(255,255,255,.08)" },
-      timeScale: { borderColor: "rgba(255,255,255,.08)", timeVisible: true },
+      rightPriceScale: { borderColor: "rgba(255,255,255,.08)", minimumWidth: 78 },
+      timeScale: { borderColor: "rgba(255,255,255,.08)", timeVisible: true, fixLeftEdge: true, fixRightEdge: true },
     });
     const candle = chart.addSeries(CandlestickSeries, {
+      priceFormat: { type: "price", precision: 6, minMove: 0.000001 },
       upColor: "#64d9c5",
       downColor: "#d879a8",
       borderUpColor: "#64d9c5",
@@ -136,8 +146,13 @@ function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
       });
     }
     candle.setData(values);
-    const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "" });
-    volume.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+    const volume = chart.addSeries(HistogramSeries, {
+      priceFormat: { type: "volume" },
+      priceScaleId: "",
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    volume.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 }, visible: false });
     volume.setData(values.map((value, i) => ({
       time: value.time,
       value: 40 + i * 3 + (i % 7) * 12,
@@ -154,11 +169,42 @@ function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
 
   return <AppShell><div className="page detail-page">
     <div className="live-status">DEMO SAMPLE · prices, candles, activity and quotes below are illustrative. No live transaction can be submitted from this page.</div>
-    <div className="detail-head"><div className="identity"><TokenMark token={token}/><div><h1>{token.name} <span>{token.symbol}</span></h1><button className="address">91342 · {token.address.slice(0,10)}…</button></div></div><div className="detail-stats"><b>{token.price} WETH</b><span>{token.change}</span><span>Sample volume {token.volume}</span><span>{token.phase}</span></div></div>
-    <div className="detail-grid"><section className="research"><div className="chart-card"><div className="chart-toolbar"><div>{["1m","5m","1h","4h","1D"].map((item,i)=><button className={i===2?"active":""} key={item}>{item}</button>)}</div><span>DEMO · illustrative candles</span></div><div className="chart" ref={chartRef}/></div>
-      <div className="research-tabs">{["Chart","Trades","Holders","About","Releases"].map(item=><button key={item} className={tab===item?"active":""} onClick={()=>setTab(item)}>{item}</button>)}</div>
-      <div className="research-content">{tab==="Holders" ? <table><thead><tr><th>Address</th><th>Balance</th><th>Supply</th><th>Snapshot</th></tr></thead><tbody>{["0x91…8A2","0x42…CD1","0x00…91F"].map((address,i)=><tr key={address}><td>{address}</td><td>{[18.2,12.1,8.7][i]}M {token.symbol}</td><td>{[18.2,12.1,8.7][i]}%</td><td>Sample snapshot</td></tr>)}</tbody></table>:tab==="Releases"?<div className="info-list"><b>Sample vesting record</b><span>Illustrative locked balance · not an on-chain position</span><Progress value={35}/></div>:tab==="About"?<div className="about-grid"><div><span>Quote asset</span><b>WETH · sample data</b></div><div><span>Standard target</span><b>6.5 WETH · sample</b></div><div><span>Curve status</span><b>{token.phase} · sample</b></div><div><span>Contract</span><b>{token.address.slice(0,18)}…</b></div></div>:<div className="trade-history">{["Buy","Sell","Buy","Buy"].map((item,i)=><div key={i}><span>{item}</span><b>{[0.42,0.18,0.73,0.21][i]} WETH</b><small>Sample activity · 0x…{i}21</small></div>)}</div>}</div>
-    </section><aside className="trade-panel"><div className="trade-tabs">{["Buy","Sell"].map(item=><button className={side===item?"active":""} onClick={()=>setSide(item)} key={item}>{item}</button>)}</div><label>Sample amount <small>{side==="Buy"?"WETH":"WETH"}</small><input value={amount} onChange={event=>setAmount(event.target.value)} placeholder="0.00" inputMode="decimal"/></label><div className="presets">{["0.1","0.5","1","MAX"].map(item=><button key={item} onClick={()=>setAmount(item==="MAX"?"1.00":item)}>{item}</button>)}</div><div className="quote-lines"><span>Illustrative receive <b>{amount?`${(Number(amount||0)*2380).toLocaleString()} ${token.symbol}`:`— ${token.symbol}`}</b></span><span>Fee <b>Sample only</b></span><span>Slippage <b>Sample only</b></span></div><button className="review-button" disabled>DEMO only · trading disabled</button><div className="graduation"><span>Sample curve progress</span><b>{token.progress}% · illustrative</b><Progress value={token.progress}/><small>{token.phase}</small></div></aside></div>
+    <div className="detail-head">
+      <div className="identity">
+        <TokenMark token={token}/>
+        <div>
+          <h1>{token.name} <span>{token.symbol}</span></h1>
+          <span className="identity-meta">GIWA Sepolia · 91342 · {token.address.slice(0,10)}…</span>
+        </div>
+      </div>
+      <div className="detail-stats">
+        <b>{token.price} WETH</b>
+        <span className={token.change.startsWith("-") ? "negative" : "positive"}>{token.change}</span>
+        <span>{token.phase}</span>
+        <span>Sample record</span>
+      </div>
+    </div>
+    <div className="detail-grid">
+      <section className="research">
+        <div className="chart-card">
+          <div className="chart-toolbar"><div>{["1m","5m","1h","4h","1D"].map((item,i)=><button className={i===2?"active":""} key={item}>{item}</button>)}</div><span>DEMO · illustrative candles</span></div>
+          <div className="chart" ref={chartRef}/>
+        </div>
+        <div className="research-tabs">{["Chart","Trades","Holders","About","Releases"].map(item=><button key={item} className={tab===item?"active":""} onClick={()=>setTab(item)}>{item}</button>)}</div>
+      <div className="research-content">
+        {tab==="Chart" ? <p className="panel-note">Candles above are illustrative. This demo record has no on-chain trade history.</p>
+          : tab==="About" ? <div className="about-grid"><div><span>Quote asset</span><b>WETH · sample data</b></div><div><span>Sample market cap</span><b>{token.cap}</b></div><div><span>Sample 24h volume</span><b>{token.volume}</b></div><div><span>Curve status</span><b>{token.phase} · sample</b></div></div>
+            : <div className="info-list"><b>{tab} are not available for this DEMO sample</b><span>Polaris shows no {tab.toLowerCase()} for a sample record. Open a live GIWA launch to read curve state from the chain.</span></div>}
+      </div>
+      </section>
+      <aside className="trade-panel">
+        <div className="trade-tabs">{["Buy","Sell"].map(item=><button className={side===item?"active":""} onClick={()=>setSide(item)} key={item}>{item}</button>)}</div>
+        <p className="panel-note">DEMO sample · no quote, balance or transaction is available.</p>
+        <div className="quote-lines"><span>Expected receive<b>—</b></span><span>Fee<b>—</b></span><span>Slippage<b>—</b></span></div>
+        <button className="review-button" disabled>DEMO only · trading disabled</button>
+        <div className="graduation"><span>Sample curve progress</span><b>{token.progress}% · illustrative</b><Progress value={token.progress}/><small>{token.phase}</small></div>
+      </aside>
+    </div>
   </div></AppShell>;
 }
 
@@ -175,6 +221,7 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
   const [transactionHash, setTransactionHash] = useState("");
   const [unresolvedTransaction, setUnresolvedTransaction] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [readAt, setReadAt] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -190,6 +237,7 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
           throw new Error(data.reason || data.error || "Live launch could not be authenticated.");
         }
         setLaunch(data);
+        setReadAt(new Date().toLocaleString());
         setLoadState("ready");
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -447,22 +495,80 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
     }
   }
 
+  const explorer = GIWA_CHAIN.blockExplorers.default.url;
+  const quoteReserveRaw = launch ? BigInt(launch.quoteReserve) : BigInt(0);
+  const baseReserveRaw = launch ? BigInt(launch.baseReserve) : BigInt(0);
+  const quoteDecimals = launch?.quoteToken.decimals ?? 18;
+  const baseDecimals = launch?.token.decimals ?? 18;
+  const quoteReserveText = launch ? `${formatRaw(quoteReserveRaw, quoteDecimals, 6)} ${launch.quoteToken.symbol}` : "—";
+  const baseReserveText = launch ? `${formatRaw(baseReserveRaw, baseDecimals, 4)} ${launch.token.symbol}` : "—";
+  const migrationTargetRaw = launch ? BigInt(launch.migrationQuoteThreshold) : BigInt(0);
+  const migrationTargetText = launch && migrationTargetRaw > BigInt(0) ? `${formatRaw(migrationTargetRaw, quoteDecimals, 6)} ${launch.quoteToken.symbol}` : "Not set in Config";
+  const spotPrice = launch && baseReserveRaw > BigInt(0)
+    ? formatRatio(Number(formatUnits(quoteReserveRaw, quoteDecimals)) / Number(formatUnits(baseReserveRaw, baseDecimals)))
+    : "—";
+  const curveProgress = launch && migrationTargetRaw > BigInt(0)
+    ? Math.min(100, Math.max(0, (Number(formatUnits(quoteReserveRaw, quoteDecimals)) / Number(formatUnits(migrationTargetRaw, quoteDecimals))) * 100))
+    : 0;
+  const progressLabel = launch && migrationTargetRaw > BigInt(0) ? `${curveProgress.toFixed(1)}% of target` : "Target not in Config";
   const pendingApproval = review?.approvalPlans.some((item) => item.transactions.length > 0) ?? false;
   return <AppShell><div className="page detail-page">
     {loadState==="loading"?<div className="live-status">Loading indexed token and on-chain V4 state from GIWA Sepolia…</div>:loadState==="blocked"?<div className="live-status blocked"><b>Live token unavailable</b><p>{loadError}</p><p>No DEMO token or trade target was substituted.</p><button className="secondary-button" onClick={()=>setReloadKey(key=>key+1)}>Retry live read</button></div>:launch&&<>
-      <div className="live-status"><b>LIVE · GIWA Sepolia · chain 91342</b><p>Indexed token and on-chain V4 state snapshot at block {launch.stateBlock}. SDK curve provenance is independently verified when preparing a trade quote. Indexed records are not price or volume metrics.</p></div>
-      <div className="detail-head"><div className="identity"><span className="token-mark"><i>{launch.token.symbol.slice(0,1)}</i></span><div><h1>{launch.token.name} <span>{launch.token.symbol}</span></h1><span className="address">{launch.token.address}</span></div></div><div className="detail-stats"><b>{launch.curveStatusLabel}</b><span>V4 · Config #{launch.configId}</span><span>Block {launch.blockNumber}</span></div></div>
-      <div className="detail-grid"><section className="research">
-        <div className="chart-card"><div className="chart-toolbar"><b>Live on-chain launch state</b><span>No indexed curve chart available</span></div><div className="about-grid" style={{padding:"14px"}}>
-          <div><span>Curve contract</span><b>{launch.curveAddress}</b></div>
-          <div><span>Creator</span><b>{launch.creatorAddress}</b></div>
-          <div><span>Quote asset</span><b>{launch.quoteToken.symbol} · {launch.quoteToken.address}</b></div>
-          <div><span>Curve reserves · raw</span><b>{launch.baseReserve} base / {launch.quoteReserve} quote</b></div>
-          <div><span>On-chain curve status</span><b>{launch.curveStatusLabel} ({launch.curveStatus})</b></div>
-          <div><span>Canonical migrated pool</span><b>{launch.canonicalPool==="0x0000000000000000000000000000000000000000"?"Not migrated":launch.canonicalPool}</b></div>
-        </div></div>
-        <div className="research-content"><b>Live data boundaries</b><p>Token identity, curve state and reserves are read from the GIWA RPC and compared with indexed Config identity. The SDK V4 client verifies factory/fee-policy provenance when preparing a quote. Price history, holder counts and indexed trade analytics are not represented as available.</p></div>
-      </section><aside className="trade-panel">
+      <div className="detail-head">
+        <div className="identity">
+          <span className="token-mark launch-mark"><i>{launch.token.symbol.slice(0,1)}</i></span>
+          <div>
+            <h1>{launch.token.name} <span>{launch.token.symbol}</span></h1>
+            <div className="identity-meta">
+              <AddressControl value={launch.token.address} explorerUrl={`${explorer}/address/${launch.token.address}`} label="token contract" compact />
+              <StatusBadge tone={launch.tradeCandidate?"ok":"warn"}>{launch.curveStatusLabel}</StatusBadge>
+            </div>
+            <p className="detail-meta">LIVE · GIWA Sepolia · chain 91342 · block {launch.stateBlock}{readAt?` · read ${readAt}`:""} · {launch.tradeCandidate?"trading enabled":"trading disabled"}</p>
+          </div>
+        </div>
+        <div className="detail-stats">
+          <b>{spotPrice} {launch.quoteToken.symbol}</b>
+          <span>Spot price from curve reserves</span>
+        </div>
+      </div>
+      <div className="detail-grid">
+        <section className="research">
+          <div className="chart-card">
+            <div className="chart-toolbar"><b>Price history</b><span>Not indexed</span></div>
+            <div className="empty-state">
+              <b>No price chart yet</b>
+              <p>Polaris does not index V4 trade history. The price above is the current ratio of curve reserves. Candles, volume and holders stay empty until an indexer supplies them.</p>
+            </div>
+          </div>
+          <div className="detail-card">
+            <h3>Curve state</h3>
+            <div className="info-grid">
+              <div><span>Curve status</span><b>{launch.curveStatusLabel} ({launch.curveStatus})</b></div>
+              <div><span>Reserve · {launch.quoteToken.symbol}</span><b>{quoteReserveText}</b></div>
+              <div><span>Reserve · {launch.token.symbol}</span><b>{baseReserveText}</b></div>
+              <div><span>Migration target · {launch.quoteToken.symbol}</span><b>{migrationTargetText}</b></div>
+              <div><span>Spot price · reserves</span><b>{spotPrice} {launch.quoteToken.symbol} per {launch.token.symbol}</b></div>
+              <div><span>Curve progress to target</span><b>{progressLabel}</b></div>
+              <div><span>Indexed status</span><b>{launch.indexedStatus} · V4 Config #{launch.configId}</b></div>
+              <div><span>Canonical pool</span><b>{launch.canonicalPool==="0x0000000000000000000000000000000000000000"?"Not migrated":`${launch.canonicalPool.slice(0,10)}…${launch.canonicalPool.slice(-6)}`}</b></div>
+            </div>
+            <Progress value={curveProgress}/>
+            <p className="panel-note">Reserves are read from the curve at block {launch.stateBlock}. The spot price is a reserve ratio, not a trade quote. Only &quot;Review before you sign&quot; produces a quote.</p>
+          </div>
+          <div className="detail-card">
+            <h3>Contracts</h3>
+            <div className="contract-list">
+              <div><span>Curve</span><AddressControl value={launch.curveAddress} explorerUrl={`${explorer}/address/${launch.curveAddress}`} label="curve contract" compact /></div>
+              <div><span>Creator</span><AddressControl value={launch.creatorAddress} explorerUrl={`${explorer}/address/${launch.creatorAddress}`} label="creator address" compact /></div>
+              <div><span>Quote asset</span><AddressControl value={launch.quoteToken.address} explorerUrl={`${explorer}/address/${launch.quoteToken.address}`} label="quote token" compact /></div>
+              <div><span>Launch factory</span><AddressControl value={launch.factoryAddress} explorerUrl={`${explorer}/address/${launch.factoryAddress}`} label="launch factory" compact /></div>
+              <div><span>Fee policy</span><AddressControl value={launch.feePolicyAddress} explorerUrl={`${explorer}/address/${launch.feePolicyAddress}`} label="fee policy" compact /></div>
+              <div><span>Config registry</span><AddressControl value={launch.configRegistryAddress} explorerUrl={`${explorer}/address/${launch.configRegistryAddress}`} label="config registry" compact /></div>
+            </div>
+            <p className="panel-note">Each address comes from the authenticated GIWA V4 deployment. No address can be edited on this page.</p>
+          </div>
+        </section>
+        <aside className="trade-panel">
         <div className="trade-tabs">{(["Buy","Sell"] as const).map(item=><button className={side===item?"active":""} onClick={()=>{setSide(item);setReview(null);setMessage("")}} key={item}>{item}</button>)}</div>
         <label>Exact input <small>{side==="Buy"?launch.quoteToken.symbol:launch.token.symbol}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
         <div className="quote-lines"><span>Expected receive<b>{review?`${formatRaw(review.plan.quote.amountOut,review.outputDecimals)} ${review.outputSymbol}`:"—"}</b></span><span>Minimum receive · 1% slippage<b>{review?`${formatRaw(review.plan.quote.minimumAmountOut,review.outputDecimals)} ${review.outputSymbol}`:"—"}</b></span><span>Curve fee · raw<b>{review?formatRaw(review.plan.quote.fee,review.inputDecimals):"—"}</b></span></div>

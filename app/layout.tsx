@@ -1,10 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./deployment.css";
+import "./components/ui.css";
 
 export const metadata: Metadata = {
-  title: "Polaris — Aurora launchpad",
-  description: "Discover and manage token launches",
+  title: "Polaris Pad — Launches rise from the dark",
+  description: "Discover, create and trade token launches on GIWA Sepolia.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#05060f",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
