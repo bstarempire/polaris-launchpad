@@ -6,6 +6,7 @@ import { recoverMessageAddress } from "viem";
 import { AppShell, LIVE_MODE_STORAGE_KEY, Metric, TOKENS, TokenMark, Progress, WalletContext, WETH_ADDRESS, setStoredValue, useStoredValue } from "./Polaris";
 import DeploymentSetup from "./DeploymentSetup";
 import { useCreateDraft } from "./CreateFlow";
+import { artworkFileProblem, uploadArtwork, uploadMetadata } from "./upload";
 import { createGiwaPublicClient, GIWA_CHAIN_ID } from "../../lib/live/giwa";
 
 const operatorTabChangeEvent = "polaris-operator-tab-change";
@@ -61,22 +62,9 @@ function Terminal(){
  })}</div></>;
 }
 
-function Account(){return <>
- <DemoNotice text="Portfolio figures below are illustrative samples for layout. Connect a wallet in Live mode to read real GIWA balances."/>
- <div className="metric-grid"><Metric label="Valuation" value="68.42 WETH" note="Sample value"/><Metric label="Claimable fees" value="1.84 WETH" note="Sample value"/><Metric label="Pending operations" value="1" note="Sample value"/><Metric label="Locked releases" value="12.5 TIDE" note="Sample value"/></div>
- <Records title="Sample holdings" rows={TOKENS.slice(0,4).map(t=>[t.name,`${[42,18,125,9][TOKENS.indexOf(t)]} ${t.symbol}`,t.phase])}/>
- </>}
-function Creator(){return <>
- <DemoNotice text="Creator figures below are illustrative samples for layout. Live mode filters indexed launches by your connected address."/>
- <div className="metric-grid"><Metric label="Active launches" value="2" note="Sample value"/><Metric label="Received fees" value="3.18 WETH" note="Sample value"/><Metric label="Pending migration" value="1" note="Sample value"/><Metric label="Drafts" value="1" note="Sample value"/></div>
- <Records title="Sample launches" rows={TOKENS.slice(0,3).map(t=>[t.name,t.phase,`${t.progress}% reserve`])}/>
- </>}
-function Vest(){return <>
- <DemoNotice text="Release figures below are illustrative samples for layout. No verified GIWA release index is integrated yet."/>
- <div className="metric-grid"><Metric label="Receivable" value="38.50 WETH" note="Sample value"/><Metric label="Claimable now" value="3.25 WETH" note="Sample value"/><Metric label="Next unlock" value="Dec 18" note="Sample date"/><Metric label="Completed" value="1 lock" note="Sample value"/></div>
- <Records title="Sample release schedules" rows={[["TIDE · Team vesting","Claimable","12,500 remaining"],["AUR · Treasury lock","Cliff in 8 days","18,000 remaining"],["ECHO · Founder lock","Complete","0 remaining"]]}/>
- </>}
-
+function Account(){return <LiveCapabilityState title="Portfolio needs a connected wallet" message="Polaris reads native and wrapped balances, holdings and fees from GIWA Sepolia only after you connect. No sample valuation, fee or holding figure is shown."/>}
+function Creator(){return <LiveCapabilityState title="Creator figures need a connected wallet" message="In Live mode this page filters indexed GIWA launches by your address. Polaris shows no sample fee, migration or draft count."/>}
+function Vest(){return <LiveCapabilityState title="Token releases are not indexed yet" message="No verified GIWA Sepolia release index is integrated. Polaris shows no sample schedules, receivable amounts or unlock dates."/>}
 type IndexedLaunch = {
  address:string;
  curveAddress:string;
@@ -148,15 +136,15 @@ function LiveAccount(){
  return <><div className="metric-grid"><Metric label="Wallet" value={`${wallet.address.slice(0,8)}…${wallet.address.slice(-6)}`}/><Metric label="Native balance" value={wallet.ethBalance?`${wallet.ethBalance} ETH`:"Unavailable"}/><Metric label="Wrapped balance" value={wallet.wethBalance?`${wallet.wethBalance} WETH`:"Unavailable"}/><Metric label="Network" value={wallet.chainId===91342?"GIWA Sepolia":"Wrong network"}/></div><LiveCapabilityState title="Additional portfolio data" message="Token holdings, positions, fees, and releases are shown only when their GIWA on-chain index/read sources are available."/></>;
 }
 function Create() {
- const [{step,name},updateDraft]=useCreateDraft();
+ const [draft,updateDraft]=useCreateDraft();
+ const {step,name,symbol,description,metadataURI,artworkUrl,artworkPublicId}=draft;
  const wallet=useContext(WalletContext);
- const [symbol,setSymbol]=useState("AUR");
- const [description,setDescription]=useState("A treasury launch for the Aurora foundation.");
- const [metadataURI,setMetadataURI]=useState("");
  const [configStatus,setConfigStatus]=useState<{status:string;configId?:string;error?:string}|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [created,setCreated]=useState<{token:string;transactionHash:string}|null>(null);
+ const [uploadBusy,setUploadBusy]=useState(false);
+ const [uploadError,setUploadError]=useState("");
 
  useEffect(()=>{
    fetch("/api/operator/graduation/register",{cache:"no-store"})
@@ -168,34 +156,81 @@ function Create() {
      .catch(cause=>setConfigStatus({status:"blocked",error:cause instanceof Error?cause.message:"Could not verify the registered Standard Config."}));
  },[]);
 
+ function stepsProblem(){
+   const cleanName=name.trim();
+   const cleanSymbol=symbol.trim().toUpperCase();
+   const cleanDescription=description.trim();
+   if(cleanName.length<2)return "Enter a token name with at least 2 characters.";
+   if(cleanName.length>64)return "Keep the token name at 64 characters or fewer.";
+   if(!/^[A-Z0-9]{3,10}$/.test(cleanSymbol))return "Use 3 to 10 letters or digits for the symbol.";
+   if(cleanDescription.length<10)return "Add a description with at least 10 characters.";
+   if(cleanDescription.length>500)return "Keep the description at 500 characters or fewer.";
+   const uri=metadataURI.trim();
+   if(uri&&!/^(ipfs:\/\/|https:\/\/)/.test(uri))return "The metadata URI must start with ipfs:// or https://.";
+   return "";
+ }
+
+ function goToStep(next:number){
+   if(next>step){
+     const problem=stepsProblem();
+     if(problem){setError(problem);updateDraft({step:1});return}
+   }
+   setError("");
+   updateDraft({step:next});
+ }
+
+ async function chooseArtwork(file:File){
+   setUploadError("");
+   const problem=artworkFileProblem(file);
+   if(problem){setUploadError(problem);return}
+   const provider=wallet.provider||window.ethereum;
+   if(!provider||!wallet.address){setUploadError("Connect a wallet before uploading artwork.");return}
+   if(wallet.chainId!==GIWA_CHAIN_ID){setUploadError("Switch the wallet to GIWA Sepolia (91342) before uploading.");return}
+   setUploadBusy(true);
+   try{
+     const result=await uploadArtwork({provider,address:wallet.address,file});
+     updateDraft({artworkUrl:result.secureUrl,artworkPublicId:result.publicId});
+   }catch(cause){
+     const code=(cause as {code?:number})?.code;
+     setUploadError(code===4001?"Upload approval rejected in the wallet.":cause instanceof Error?cause.message:"The artwork upload failed.");
+   }finally{setUploadBusy(false)}
+ }
+
  async function createOnChain(){
    setBusy(true);setError("");setCreated(null);
    let submittedHash="";
    try{
      const provider=wallet.provider||window.ethereum;
      if(!provider||!wallet.address)throw new Error("Connect a wallet before creating a live launch.");
+     const problem=stepsProblem();
+     if(problem)throw new Error(problem);
      const accounts=await provider.request({method:"eth_accounts"}) as string[];
      if(!accounts?.[0]||accounts[0].toLowerCase()!==wallet.address.toLowerCase())throw new Error("The connected wallet changed. Reconnect and try again.");
      const chain=Number.parseInt(await provider.request({method:"eth_chainId"}) as string,16);
      if(chain!==GIWA_CHAIN_ID)throw new Error("Switch the connected wallet to GIWA Sepolia (91342).");
 
+     const cleanName=name.trim();
+     const cleanSymbol=symbol.trim().toUpperCase();
+     const cleanDescription=description.trim();
      let resolvedMetadataURI=metadataURI.trim();
      if(!resolvedMetadataURI){
-       const metadataResponse=await fetch("/api/storage/cloudinary/metadata",{
-         method:"POST",
-         headers:{"Content-Type":"application/json"},
-         body:JSON.stringify({metadata:{name,symbol,description}}),
+       resolvedMetadataURI=await uploadMetadata({
+         provider,
+         address:wallet.address,
+         metadata:{
+           name:cleanName,
+           symbol:cleanSymbol,
+           description:cleanDescription,
+           ...(artworkUrl?{image:artworkUrl}:{}),
+         },
        });
-       const metadata=await metadataResponse.json();
-       if(!metadataResponse.ok||typeof metadata.secureUrl!=="string")throw new Error(metadata.reason||metadata.error||"Provide a public metadata URI or configure Cloudinary metadata storage.");
-       resolvedMetadataURI=metadata.secureUrl;
-       setMetadataURI(resolvedMetadataURI);
+       updateDraft({metadataURI:resolvedMetadataURI});
      }
 
      const preparedResponse=await fetch("/api/live/create",{
        method:"POST",
        headers:{"Content-Type":"application/json"},
-       body:JSON.stringify({action:"prepare",address:wallet.address,name,symbol,metadataURI:resolvedMetadataURI}),
+       body:JSON.stringify({action:"prepare",address:wallet.address,name:cleanName,symbol:cleanSymbol,metadataURI:resolvedMetadataURI}),
      });
      const prepared=await preparedResponse.json();
      if(!preparedResponse.ok||prepared.status!=="ready")throw new Error(prepared.error||"Could not prepare the live launch.");
@@ -216,8 +251,8 @@ function Create() {
        body:JSON.stringify({
          action:"confirm",
          address:wallet.address,
-         name,
-         symbol,
+         name:cleanName,
+         symbol:cleanSymbol,
          metadataURI:resolvedMetadataURI,
          configId:prepared.configId,
          configHash:prepared.configHash,
@@ -233,7 +268,52 @@ function Create() {
    }finally{setBusy(false)}
  }
 
- return <><div className="create-layout"><div className="create-form"><div className="stepper">{["Details","Policy","Allocations","Review"].map((x,i)=><button className={step===i+1?"active":""} onClick={()=>updateDraft({step:i+1})} key={x}><b>{i+1}</b>{x}</button>)}</div>{step===1?<><label>Token name<input value={name} onChange={e=>updateDraft({name:e.target.value})}/></label><label>Symbol<input value={symbol} onChange={e=>setSymbol(e.target.value)}/></label><label>Description<textarea value={description} onChange={e=>setDescription(e.target.value)}/></label><label>Public token metadata URI<input value={metadataURI} onChange={e=>setMetadataURI(e.target.value)} placeholder="Optional · ipfs://… or https://…"/><small>Without a URI, metadata is published through configured Cloudinary storage.</small></label><label className="uploader"><b>Choose artwork</b><span>PNG or JPG · up to 10 MB</span><input type="file" accept="image/png,image/jpeg"/></label><div className="form-actions"><button onClick={()=>updateDraft({step:2})}>Continue</button></div></>:step===2?<><div className="policy-card"><b>Standard target — 6.5 WETH</b><span>Net curve quote reserve · selected Config is verified directly on-chain</span><div className="policy-grid"><span>Quote<b>WETH · 18 decimals</b></span><span>Migration<b>Confirmed on-chain step</b></span></div></div><div className="form-actions"><button onClick={()=>updateDraft({step:1})}>Back</button><button onClick={()=>updateDraft({step:3})}>Continue</button></div></>:step===3?<><label>Creator allocation %<input defaultValue="10" disabled/></label><label>Vesting duration<select disabled><option>Set by selected verified Config</option></select></label><div className="form-actions"><button onClick={()=>updateDraft({step:2})}>Back</button><button onClick={()=>updateDraft({step:4})}>Review</button></div></>:<div className="review-card"><b>Review before you sign</b><p>Chain: GIWA Sepolia 91342<br/>Standard Config: {configStatus?.configId?`#${configStatus.configId}`:"not registered"}<br/>Quote: WETH · 18 decimals<br/>Target: 6.5 WETH net reserve<br/>Creator: {wallet.address||"Connect wallet"}<br/>Pool creation fee is shown by the wallet before confirmation.</p>{configStatus?.status!=="ready"&&<p role="status">{configStatus?.error||"An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}{created?<p role="status">Launch confirmed: <Link href={`/launch/91342/${created.token}`}>{created.token}</Link><br/>Receipt: {created.transactionHash}</p>:<button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>}{error&&<p role="alert">{error}</p>}</div>}</div><aside className="launch-preview"><TokenMark token={TOKENS[0]}/><h2>{name}</h2><span>{symbol} · New launch</span><Metric label="Graduation target" value="6.5 WETH"/><Metric label="Phase" value="Active curve"/><small>{configStatus?.status==="ready"?`LIVE · Config #${configStatus.configId}`:"Waiting for verified Config"}</small></aside></div></>}
+ return <>
+ <div className="create-layout">
+   <div className="create-form">
+     <div className="stepper">{["Details","Policy","Allocations","Review"].map((item,index)=><button className={step===index+1?"active":""} onClick={()=>goToStep(index+1)} key={item}><b>{index+1}</b>{item}</button>)}</div>
+     {step===1?<>
+       <label>Token name<input value={name} maxLength={64} onChange={event=>updateDraft({name:event.target.value})} placeholder="Aurora Fund"/></label>
+       <label>Symbol<input value={symbol} maxLength={10} onChange={event=>updateDraft({symbol:event.target.value.toUpperCase()})} placeholder="AUR"/><small>3 to 10 letters or digits.</small></label>
+       <label>Description<textarea value={description} maxLength={500} onChange={event=>updateDraft({description:event.target.value})} placeholder="What the launch is for"/><small>{description.length}/500</small></label>
+       <label>Public token metadata URI<input value={metadataURI} onChange={event=>updateDraft({metadataURI:event.target.value})} placeholder="Optional · ipfs://… or https://…"/><small>Without a URI, Polaris stores metadata in Cloudinary after a wallet-approved upload.</small></label>
+       {artworkUrl?<div className="artwork-preview">
+         <img src={artworkUrl} alt="Uploaded launch artwork"/>
+         <div><b>Artwork stored</b><small>{artworkPublicId||artworkUrl}</small><a href={artworkUrl} target="_blank" rel="noreferrer">Open file ↗</a></div>
+         <button type="button" className="secondary-button" onClick={()=>updateDraft({artworkUrl:"",artworkPublicId:""})} disabled={uploadBusy}>Remove</button>
+       </div>:<label className="uploader"><b>{uploadBusy?"Waiting for wallet and storage…":"Choose artwork"}</b><span>PNG or JPG · up to 10 MB · wallet approval required</span><input type="file" accept="image/png,image/jpeg" disabled={uploadBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void chooseArtwork(file)}}/></label>}
+       {uploadError&&<p className="form-error" role="alert">{uploadError}</p>}
+       {!wallet.address&&<p className="form-hint">Only a connected wallet can upload files. The wallet signs the file hash before storage accepts it.</p>}
+       <div className="form-actions"><button onClick={()=>goToStep(2)}>Continue</button></div>
+     </>:step===2?<>
+       <div className="policy-card"><b>Standard target — 6.5 WETH</b><span>Net curve quote reserve · selected Config is verified directly on-chain</span><div className="policy-grid"><span>Quote<b>WETH · 18 decimals</b></span><span>Migration<b>Confirmed on-chain step</b></span></div></div>
+       <div className="form-actions"><button onClick={()=>goToStep(1)}>Back</button><button onClick={()=>goToStep(3)}>Continue</button></div>
+     </>:step===3?<>
+       <label>Creator allocation %<input defaultValue="10" disabled/></label>
+       <label>Vesting duration<select disabled><option>Set by selected verified Config</option></select></label>
+       <div className="form-actions"><button onClick={()=>goToStep(2)}>Back</button><button onClick={()=>goToStep(4)}>Review</button></div>
+     </>:<div className="review-card">
+       <b>Review before you sign</b>
+       {artworkUrl&&<img className="review-artwork" src={artworkUrl} alt="Launch artwork"/>}
+       <p>Token: {name.trim()||"not set"} ({symbol.trim().toUpperCase()||"no symbol"})<br/>Description: {description.trim()||"not set"}<br/>Artwork: {artworkUrl?"stored and verified":(wallet.address?"uploaded only with a wallet signature":"not uploaded")}<br/>Chain: GIWA Sepolia 91342<br/>Standard Config: {configStatus?.configId?`#${configStatus.configId}`:"not registered"}<br/>Quote: WETH · 18 decimals<br/>Target: 6.5 WETH net reserve<br/>Creator: {wallet.address||"Connect wallet"}<br/>Pool creation fee is shown by the wallet before confirmation.</p>
+       {configStatus?.status!=="ready"&&<p role="status">{configStatus?.error||"An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}
+       {created?<p role="status">Launch confirmed: <Link href={`/launch/91342/${created.token}`}>{created.token}</Link><br/>Receipt: <Link href={`https://sepolia-explorer.giwa.io/tx/${created.transactionHash}`} target="_blank" rel="noreferrer">{created.transactionHash}</Link></p>:<button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>}
+       {error&&<p role="alert">{error}</p>}
+       <div className="form-actions"><button onClick={()=>goToStep(3)} disabled={busy}>Back</button></div>
+     </div>}
+     {error&&step!==4&&<p className="form-error" role="alert">{error}</p>}
+   </div>
+   <aside className="launch-preview">
+     {artworkUrl?<img className="preview-artwork" src={artworkUrl} alt="Launch artwork preview"/>:<TokenMark token={TOKENS[0]}/>}
+     <h2>{name.trim()||"Your launch"}</h2>
+     <span>{symbol.trim().toUpperCase()||"SYMBOL"} · New launch</span>
+     <Metric label="Graduation target" value="6.5 WETH"/>
+     <Metric label="Phase" value="Active curve"/>
+     <small>{configStatus?.status==="ready"?`LIVE · Config #${configStatus.configId}`:"Waiting for verified Config"}</small>
+   </aside>
+ </div>
+ </>;
+}
 
 function Operator({tab,liveMode}:{tab:string;liveMode:boolean}) {
  const [live,setLive]=useState<LiveStatus|null>(null);

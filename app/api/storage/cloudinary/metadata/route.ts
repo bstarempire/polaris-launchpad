@@ -10,6 +10,7 @@ import {
   uploadCloudinaryAsset,
   verifyCloudinaryReadback,
 } from "../../../../../lib/storage/cloudinary";
+import { assertWalletUploadAuthorization } from "../../../../../lib/storage/upload-auth";
 
 const METADATA_PUBLIC_ID = /^polaris\/metadata\/[a-f0-9]{64}\.json$/;
 
@@ -33,7 +34,9 @@ export async function POST(request: Request) {
       throw new CloudinaryStorageError("Metadata exceeds the 64 KB limit.", 413);
     }
 
-    const publicId = `polaris/metadata/${sha256(bytes)}.json`;
+    const contentSha256 = sha256(bytes);
+    await assertWalletUploadAuthorization(request, contentSha256);
+    const publicId = `polaris/metadata/${contentSha256}.json`;
     const credentials = getCloudinaryCredentials();
     const asset = await uploadCloudinaryAsset({
       credentials,

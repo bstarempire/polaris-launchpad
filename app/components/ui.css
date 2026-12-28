@@ -503,9 +503,94 @@ body {
     overflow: visible;
   }
 
+  /* The form comes first on a phone; the preview follows it. */
+  .create-layout .launch-preview {
+    order: 0;
+  }
+
   .info-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Create flow: artwork upload, previews and form feedback. */
+.form-error {
+  margin: 8px 0 0;
+  color: var(--p-negative);
+  font-size: var(--p-text-sm);
+  line-height: 1.5;
+}
+
+.form-hint {
+  margin: 8px 0 0;
+  color: #8f96ad;
+  font-size: var(--p-text-xs);
+  line-height: 1.5;
+}
+
+.artwork-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--p-radius-md);
+}
+
+.artwork-preview img {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--p-radius-sm);
+  object-fit: cover;
+  flex: none;
+}
+
+.artwork-preview > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.artwork-preview b,
+.artwork-preview small,
+.artwork-preview a {
+  display: block;
+}
+
+.artwork-preview small {
+  color: #8f96ad;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.artwork-preview a {
+  margin-top: 4px;
+  color: #7ce3cf;
+  font-size: var(--p-text-xs);
+}
+
+.artwork-preview .secondary-button {
+  min-height: 36px;
+  flex: none;
+}
+
+.review-artwork {
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  margin: 6px 0 10px;
+  border-radius: var(--p-radius-md);
+}
+
+.preview-artwork {
+  width: 96px;
+  height: 96px;
+  margin: 10px auto 4px;
+  border-radius: var(--p-radius-lg);
+  object-fit: cover;
+  display: block;
 }
 
 /* Sample banners and honest capability panels. */

@@ -10,6 +10,7 @@ import {
   uploadCloudinaryAsset,
   verifyCloudinaryReadback,
 } from "../../../../../lib/storage/cloudinary";
+import { assertWalletUploadAuthorization } from "../../../../../lib/storage/upload-auth";
 
 const IMAGE_PUBLIC_ID = /^polaris\/images\/[a-f0-9]{64}$/;
 
@@ -51,7 +52,9 @@ export async function POST(request: Request) {
 
     const bytes = Buffer.from(await file.arrayBuffer());
     const extension = checkImageContentType(file.type, bytes);
-    const publicId = `polaris/images/${sha256(bytes)}`;
+    const contentSha256 = sha256(bytes);
+    await assertWalletUploadAuthorization(request, contentSha256);
+    const publicId = `polaris/images/${contentSha256}`;
     const credentials = getCloudinaryCredentials();
     const asset = await uploadCloudinaryAsset({
       credentials,

@@ -2,30 +2,50 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-type CreateDraft = { name: string; step: number };
+export type CreateDraft = {
+  name: string;
+  symbol: string;
+  description: string;
+  metadataURI: string;
+  artworkUrl: string;
+  artworkPublicId: string;
+  step: number;
+};
 
-const storageKey = "polaris-create-draft";
+const storageKey = "polaris-create-draft-v2";
 const changeEvent = "polaris-create-draft-change";
-const defaultDraft: CreateDraft = { name: "Aurora Fund", step: 1 };
+const defaultDraft: CreateDraft = {
+  name: "",
+  symbol: "",
+  description: "",
+  metadataURI: "",
+  artworkUrl: "",
+  artworkPublicId: "",
+  step: 1,
+};
 let cachedRaw: string | null | undefined;
 let cachedDraft = defaultDraft;
+
+function text(value: unknown, maxLength: number) {
+  return typeof value === "string" ? value.slice(0, maxLength) : "";
+}
 
 function parseDraft(raw: string | null): CreateDraft {
   if (!raw) return defaultDraft;
   try {
-    const value = JSON.parse(raw) as { name?: unknown; step?: unknown };
+    const value = JSON.parse(raw) as Record<string, unknown>;
+    const step =
+      typeof value.step === "number" && Number.isInteger(value.step) && value.step >= 1 && value.step <= 4
+        ? value.step
+        : defaultDraft.step;
     return {
-      name:
-        typeof value.name === "string" && value.name.length > 0
-          ? value.name
-          : defaultDraft.name,
-      step:
-        typeof value.step === "number" &&
-        Number.isInteger(value.step) &&
-        value.step >= 1 &&
-        value.step <= 4
-          ? value.step
-          : defaultDraft.step,
+      name: text(value.name, 64),
+      symbol: text(value.symbol, 10),
+      description: text(value.description, 500),
+      metadataURI: text(value.metadataURI, 500),
+      artworkUrl: text(value.artworkUrl, 500),
+      artworkPublicId: text(value.artworkPublicId, 200),
+      step,
     };
   } catch {
     return defaultDraft;

@@ -53,7 +53,10 @@ export function getCloudinaryCredentials(): CloudinaryCredentials {
 
 export function assertSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || new URL(origin).origin !== new URL(request.url).origin) {
+  // Compare against the Host header: a proxy or a 0.0.0.0 bind can change
+  // request.url while the browser still uses the public host.
+  const host = request.headers.get("host") ?? new URL(request.url).host;
+  if (!origin || new URL(origin).host !== host) {
     throw new CloudinaryStorageError("Uploads must come from the Polaris origin.", 403);
   }
 }
