@@ -415,16 +415,16 @@ export function AppShell({children}:{children:React.ReactNode}) {
         {NAV_ITEMS.map(([href,label])=><Link key={href} className={isActiveRoute(pathname,href)?"active":""} href={href} aria-current={isActiveRoute(pathname,href)?"page":undefined}>{label}</Link>)}
       </nav>
       <div className="header-actions">
-        <span className="header-network" title="This site reads GIWA Sepolia (chain 91342)">GIWA Sepolia</span>
         <button ref={searchButtonRef} className="icon-button search-button" onClick={()=>{setSearchOpen(true);setMore(false)}} aria-label="Search tokens">⌕</button>
         <Link className="create-button" href="/create">Create</Link>
+        <span className={`header-network${networkOk||!walletAddress?"":" wrong"}`} title="This site reads GIWA Sepolia (chain 91342)"><i className="network-icon" aria-hidden="true"/><span className="network-full">GIWA Sepolia</span><span className="network-short">GIWA</span></span>
         {walletAddress
           ?<button ref={walletButtonRef} className="wallet-button connected" onClick={()=>{setWalletOpen(!walletOpen);setMore(false)}} aria-expanded={walletOpen} aria-controls="wallet-menu" aria-label={`Wallet ${walletAddress}, ${networkOk?"GIWA Sepolia":"wrong network"}`}>
             <span className="wallet-dot" style={networkOk?undefined:{background:"#e6c978",boxShadow:"0 0 8px rgba(230,201,120,.8)"}} aria-hidden="true"/>
             {walletAddress.slice(0,6)}…{walletAddress.slice(-4)}
           </button>
           :<button className="wallet-button" onClick={()=>void connectWallet()} disabled={walletBusy} aria-busy={walletBusy}>{walletBusy?"Connecting…":"Connect"}</button>}
-        <button ref={moreButtonRef} className="more-button" onClick={()=>{setMore(!more);setWalletOpen(false)}} aria-expanded={more} aria-controls="more-menu">Menu</button>
+        <button ref={moreButtonRef} className="more-button menu-toggle" onClick={()=>{setMore(!more);setWalletOpen(false)}} aria-expanded={more} aria-controls="more-menu" aria-label="Menu"><span className="menu-bars" aria-hidden="true"><i/><i/><i/></span></button>
       </div>
     </header>
       {more && <div className="more-menu" id="more-menu" ref={moreMenuRef}>

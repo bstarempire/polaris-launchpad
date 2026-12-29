@@ -5,7 +5,7 @@ import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { recoverMessageAddress } from "viem";
 import { AppShell, LIVE_MODE_STORAGE_KEY, Metric, TOKENS, TokenMark, Progress, WalletContext, WETH_ADDRESS, setStoredValue, useStoredValue } from "./Polaris";
 import DeploymentSetup from "./DeploymentSetup";
-import { useCreateDraft } from "./CreateFlow";
+import { resetCreateDraft, useCreateDraft, VESTING_OPTIONS } from "./CreateFlow";
 import { artworkFileProblem, uploadArtwork, uploadMetadata } from "./upload";
 import { createGiwaPublicClient, GIWA_CHAIN_ID } from "../../lib/live/giwa";
 
@@ -135,9 +135,13 @@ function LiveAccount(){
  if(!wallet.address)return <LiveCapabilityState title="Connect wallet to view your portfolio" message="Live balances are read from GIWA Sepolia. Fictional holder balances are only available in Preview mode."/>;
  return <><div className="metric-grid"><Metric label="Wallet" value={`${wallet.address.slice(0,8)}…${wallet.address.slice(-6)}`}/><Metric label="Native balance" value={wallet.ethBalance?`${wallet.ethBalance} ETH`:"Unavailable"}/><Metric label="Wrapped balance" value={wallet.wethBalance?`${wallet.wethBalance} WETH`:"Unavailable"}/><Metric label="Network" value={wallet.chainId===91342?"GIWA Sepolia":"Wrong network"}/></div><LiveCapabilityState title="Additional portfolio data" message="Token holdings, positions, fees, and releases are shown only when their GIWA on-chain index/read sources are available."/></>;
 }
+function shortAddress(value:string){
+ return value.length>14?`${value.slice(0,6)}…${value.slice(-4)}`:value;
+}
+
 function Create() {
- const [draft,updateDraft]=useCreateDraft();
- const {step,name,symbol,description,metadataURI,artworkUrl,artworkPublicId}=draft;
+  const [draft,updateDraft]=useCreateDraft();
+  const {step,name,symbol,description,metadataURI,artworkUrl,vestingDays}=draft;
  const wallet=useContext(WalletContext);
  const [configStatus,setConfigStatus]=useState<{status:string;configId?:string;error?:string}|null>(null);
  const [busy,setBusy]=useState(false);
@@ -145,6 +149,9 @@ function Create() {
  const [created,setCreated]=useState<{token:string;transactionHash:string}|null>(null);
  const [uploadBusy,setUploadBusy]=useState(false);
  const [uploadError,setUploadError]=useState("");
+
+ // Leaving /create clears the draft, so the next visit starts fresh.
+ useEffect(()=>()=>resetCreateDraft(),[]);
 
  useEffect(()=>{
    fetch("/api/operator/graduation/register",{cache:"no-store"})
@@ -163,7 +170,6 @@ function Create() {
    if(cleanName.length<2)return "Enter a token name with at least 2 characters.";
    if(cleanName.length>64)return "Keep the token name at 64 characters or fewer.";
    if(!/^[A-Z0-9]{3,10}$/.test(cleanSymbol))return "Use 3 to 10 letters or digits for the symbol.";
-   if(cleanDescription.length<10)return "Add a description with at least 10 characters.";
    if(cleanDescription.length>500)return "Keep the description at 500 characters or fewer.";
    const uri=metadataURI.trim();
    if(uri&&!/^(ipfs:\/\/|https:\/\/)/.test(uri))return "The metadata URI must start with ipfs:// or https://.";
@@ -231,7 +237,7 @@ function Create() {
      const preparedResponse=await fetch("/api/live/create",{
        method:"POST",
        headers:{"Content-Type":"application/json"},
-       body:JSON.stringify({action:"prepare",address:wallet.address,name:cleanName,symbol:cleanSymbol,metadataURI:resolvedMetadataURI,policy:{quoteToken:"WETH",quoteDecimals:18,target:"6.5 WETH",migration:"confirmed-on-chain"}}),
+       body:JSON.stringify({action:"prepare",address:wallet.address,name:cleanName,symbol:cleanSymbol,metadataURI:resolvedMetadataURI,vestingDays,policy:{quoteToken:"WETH",quoteDecimals:18,target:"6.5 WETH",migration:"confirmed-on-chain"}}),
      });
      const prepared=await preparedResponse.json();
      if(!preparedResponse.ok||prepared.status!=="ready")throw new Error(prepared.error||"Could not prepare the live launch.");
@@ -276,25 +282,42 @@ function Create() {
      {step===1?<>
        <label>Token name<input value={name} maxLength={64} onChange={event=>updateDraft({name:event.target.value})} placeholder="Aurora Fund"/></label>
        <label>Symbol<input value={symbol} maxLength={10} onChange={event=>updateDraft({symbol:event.target.value.toUpperCase()})} placeholder="AUR"/><small>3 to 10 letters or digits.</small></label>
-       <label>Description<textarea value={description} maxLength={500} onChange={event=>updateDraft({description:event.target.value})} placeholder="What the launch is for"/><small>{description.length}/500</small></label>
+       <label>Description (optional)<textarea value={description} maxLength={500} onChange={event=>updateDraft({description:event.target.value})} placeholder="What the launch is for"/><small>{description.length}/500</small></label>
        {artworkUrl?<div className="artwork-preview">
          <img src={artworkUrl} alt="Uploaded launch artwork"/>
-         <div><b>Artwork stored</b><small>{artworkPublicId||artworkUrl}</small><a href={artworkUrl} target="_blank" rel="noreferrer">Open file ↗</a></div>
+         <div><b>Image uploaded</b></div>
          <button type="button" className="secondary-button" onClick={()=>updateDraft({artworkUrl:"",artworkPublicId:""})} disabled={uploadBusy}>Remove</button>
-       </div>:<label className="uploader"><b>{uploadBusy?"Waiting for wallet and storage…":"Choose image"}</b><span>PNG or JPG · up to 10 MB · wallet approval required</span><input type="file" accept="image/png,image/jpeg" disabled={uploadBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void chooseArtwork(file)}}/></label>}
+       </div>:<label className="uploader"><b>{uploadBusy?"Waiting for wallet and storage…":"Choose image (optional)"}</b><span>PNG or JPG · up to 10 MB · wallet approval required</span><input type="file" accept="image/png,image/jpeg" disabled={uploadBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void chooseArtwork(file)}}/></label>}
        {uploadError&&<p className="form-error" role="alert">{uploadError}</p>}
        {!wallet.address&&<p className="form-hint">Only a connected wallet can upload files. The wallet signs the file hash before storage accepts it.</p>}
        <div className="form-actions"><button onClick={()=>goToStep(2)}>Continue</button></div>
      </>:step===2?<>
        <label>Creator allocation %<input defaultValue="10" disabled/></label>
-       <label>Vesting duration<select disabled><option>Set by selected verified Config</option></select></label>
+       <label>Vesting duration<select value={String(vestingDays)} onChange={event=>updateDraft({vestingDays:Number(event.target.value)})}>{VESTING_OPTIONS.map(days=><option key={days} value={days}>{days} days</option>)}</select><small>Sent with the launch request. The on-chain release schedule follows the verified Config.</small></label>
        <div className="form-actions"><button onClick={()=>goToStep(1)}>Back</button><button onClick={()=>goToStep(3)}>Review</button></div>
      </>:<div className="review-card">
        <b>Review before you sign</b>
+       {created?<div className="create-success" role="status">
+         <span className="create-success-icon" aria-hidden="true">✓</span>
+         <div>
+           <b>Token created successfully</b>
+           <p>Your token is live on GIWA Sepolia.</p>
+           <p className="create-success-line"><span>Token</span><Link className="explorer-link" href={`/launch/91342/${created.token}`}>{shortAddress(created.token)}</Link></p>
+           <p className="create-success-line"><span>Receipt</span><code title={created.transactionHash}>{shortAddress(created.transactionHash)}</code><Link className="explorer-link" href={`https://sepolia-explorer.giwa.io/tx/${created.transactionHash}`} target="_blank" rel="noreferrer">Explorer ↗</Link></p>
+         </div>
+       </div>:<>
        {artworkUrl&&<img className="review-artwork" src={artworkUrl} alt="Launch image"/>}
-       <p>Name: {name.trim()||"not set"}<br/>Symbol: {symbol.trim().toUpperCase()||"no symbol"}<br/>Description: {description.trim()||"not set"}<br/>Image: {artworkUrl?"added":"not added"}<br/>Creator: {wallet.address||"Connect wallet"}<br/>The wallet shows the pool creation fee before you confirm.</p>
+       <dl className="review-rows">
+         <dt>Name</dt><dd>{name.trim()||"not set"}</dd>
+         <dt>Symbol</dt><dd>{symbol.trim().toUpperCase()||"no symbol"}</dd>
+         <dt>Description</dt><dd>{description.trim()||"not set"}</dd>
+         <dt>Image</dt><dd>{artworkUrl?"added":"not added"}</dd>
+         <dt>Vesting</dt><dd>{vestingDays} days</dd>
+         <dt>Creator</dt><dd>{wallet.address?<span title={wallet.address}>{shortAddress(wallet.address)}</span>:"Connect wallet"}</dd>
+       </dl>
        {configStatus?.status!=="ready"&&<p role="status">{configStatus?.error||"An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}
-       {created?<p role="status">Launch confirmed: <Link href={`/launch/91342/${created.token}`}>{created.token}</Link><br/>Receipt: <Link href={`https://sepolia-explorer.giwa.io/tx/${created.transactionHash}`} target="_blank" rel="noreferrer">{created.transactionHash}</Link></p>:<button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>}
+       <button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>
+       </>}
        {error&&<p role="alert">{error}</p>}
        <div className="form-actions"><button onClick={()=>goToStep(2)} disabled={busy}>Back</button></div>
      </div>}

@@ -9,8 +9,11 @@ export type CreateDraft = {
   metadataURI: string;
   artworkUrl: string;
   artworkPublicId: string;
+  vestingDays: number;
   step: number;
 };
+
+export const VESTING_OPTIONS = [7, 14, 30, 60, 90, 180, 365] as const;
 
 const storageKey = "polaris-create-draft-v2";
 const changeEvent = "polaris-create-draft-change";
@@ -21,6 +24,7 @@ const defaultDraft: CreateDraft = {
   metadataURI: "",
   artworkUrl: "",
   artworkPublicId: "",
+  vestingDays: 30,
   step: 1,
 };
 let cachedRaw: string | null | undefined;
@@ -45,6 +49,11 @@ function parseDraft(raw: string | null): CreateDraft {
       metadataURI: text(value.metadataURI, 500),
       artworkUrl: text(value.artworkUrl, 500),
       artworkPublicId: text(value.artworkPublicId, 200),
+      vestingDays:
+        typeof value.vestingDays === "number" &&
+        (VESTING_OPTIONS as readonly number[]).includes(value.vestingDays)
+          ? value.vestingDays
+          : defaultDraft.vestingDays,
       step,
     };
   } catch {
@@ -75,6 +84,16 @@ function subscribeToDraft(onChange: () => void): () => void {
     window.removeEventListener("storage", onStorage);
     window.removeEventListener(changeEvent, onChange);
   };
+}
+
+/** Clears the saved draft so /create always starts fresh. */
+export function resetCreateDraft() {
+  if (typeof window === "undefined") return;
+  const raw = JSON.stringify(defaultDraft);
+  window.localStorage.setItem(storageKey, raw);
+  cachedRaw = raw;
+  cachedDraft = defaultDraft;
+  window.dispatchEvent(new Event(changeEvent));
 }
 
 export function useCreateDraft() {
