@@ -1420,9 +1420,35 @@ body {
   white-space: nowrap;
 }
 
+/* The header stays on one row down to a phone. The network button shrinks. */
 @media (max-width: 900px) {
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar .brand {
+    min-width: 0;
+  }
+
+  .header-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
   .header-network {
+    display: inline-flex;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    font-size: 10px;
+  }
+
+  .header-network .network-full {
     display: none;
+  }
+
+  .header-network .network-short {
+    display: inline;
   }
 }
 
