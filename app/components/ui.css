@@ -2231,18 +2231,21 @@ body {
   box-shadow: 0 0 6px rgba(111, 224, 196, 0.75);
 }
 
-/* On a phone the network list opens as a sheet inside the viewport. */
-@media (max-width: 700px) {
+/* On a phone the network list drops below the header and never leaves the screen.
+   The sticky header sets backdrop-filter, so a fixed child would anchor to the header
+   box and open above the viewport. Absolute keeps it under the button. */
+@media (max-width: 900px) {
   .network-menu {
-    position: fixed;
-    top: auto;
-    right: 10px;
-    bottom: 10px;
-    left: 10px;
-    width: auto;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    left: auto;
+    bottom: auto;
+    width: min(286px, calc(100vw - 24px));
     max-width: none;
-    max-height: 70vh;
+    max-height: calc(100dvh - 96px);
     overflow-y: auto;
+    overscroll-behavior: contain;
     z-index: 90;
   }
 }

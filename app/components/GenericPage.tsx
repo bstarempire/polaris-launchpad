@@ -192,7 +192,6 @@ function Create() {
 
  const supplyValue=Number(totalSupply.replace(/[,\s]/g,""));
  const supplyReadout=Number.isFinite(supplyValue)&&supplyValue>0?supplyValue.toLocaleString("en-US"):"—";
- const networkSoon=!wallet.network.live;
  const presetLabel=(value:string)=>{
    const numeric=Number(value);
    if(numeric>=1000000000)return `${numeric/1000000000}B`;
@@ -302,7 +301,7 @@ function Create() {
 
  return <>
  <div className="studio-stack">
-   {networkSoon&&<div className="studio-notice" role="status"><b>{wallet.network.name} is coming soon</b><p>Live launches and trading run on GIWA Sepolia (chain 91342) only. This page sends a launch to the GIWA Sepolia V4 factory.</p></div>}
+
    {created?<div className="studio-card">
      <div className="create-success" role="status">
        <span className="create-success-icon" aria-hidden="true">✓</span>
