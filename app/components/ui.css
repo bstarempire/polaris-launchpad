@@ -2188,3 +2188,387 @@ body {
     display: none;
   }
 }
+
+/* Compact connected wallet button in the header. */
+.header-actions .wallet-button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.header-actions .wallet-button .wallet-dot {
+  width: 5px;
+  height: 5px;
+  box-shadow: 0 0 6px rgba(111, 224, 196, 0.75);
+}
+
+/* On a phone the network list opens as a sheet inside the viewport. */
+@media (max-width: 700px) {
+  .network-menu {
+    position: fixed;
+    top: auto;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+    width: auto;
+    max-width: none;
+    max-height: 70vh;
+    overflow-y: auto;
+    z-index: 90;
+  }
+}
+
+/* Trust and authority revocation toggles. */
+.trust-toggles {
+  display: grid;
+  gap: 10px;
+}
+
+.trust-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+}
+
+.trust-toggle > span:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.trust-toggle b {
+  font-size: var(--p-text-sm);
+}
+
+.trust-toggle small {
+  color: #8f96ad;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.toggle-track {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 24px;
+}
+
+.toggle-track input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.toggle-track i {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  transition: background 0.18s, border-color 0.18s;
+}
+
+.toggle-track i::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e6e9f5;
+  transition: transform 0.18s, background 0.18s;
+}
+
+.toggle-track input:checked + i {
+  border-color: rgba(124, 231, 212, 0.6);
+  background: linear-gradient(100deg, rgba(124, 231, 212, 0.85), rgba(169, 141, 255, 0.85));
+}
+
+.toggle-track input:checked + i::after {
+  transform: translateX(18px);
+  background: #08111a;
+}
+
+.toggle-track input:focus-visible + i {
+  outline: 2px solid #8ff0d8;
+  outline-offset: 2px;
+}
+
+/* Token Launchpad dashboard. */
+.launchpad-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.launchpad-head h1 {
+  margin: 6px 0 8px;
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(28px, 3.6vw, 42px);
+  letter-spacing: -0.02em;
+}
+
+.launchpad-head p {
+  max-width: 62ch;
+  margin: 0;
+  color: #c2c7d8;
+  font-size: var(--p-text-lg);
+  line-height: 1.55;
+}
+
+.launchpad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.launchpad-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.launchpad-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(140deg, rgba(20, 23, 44, 0.9), rgba(8, 10, 20, 0.9));
+}
+
+.launchpad-stat span {
+  color: #8f96ad;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.launchpad-stat b {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(22px, 2.6vw, 30px);
+}
+
+.launchpad-stat small {
+  color: #8f96ad;
+  font-size: 10px;
+}
+
+.launchpad-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.launchpad-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.launchpad-section-head h2 {
+  margin: 0;
+  font-size: var(--p-text-lg);
+}
+
+.launchpad-section-head small {
+  max-width: 70ch;
+  color: #8f96ad;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.launchpad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.launch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(150deg, rgba(22, 26, 48, 0.92), rgba(9, 11, 22, 0.92));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.launch-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.launch-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 30% 20%, rgba(124, 231, 212, 0.55), rgba(169, 141, 255, 0.35) 60%, rgba(239, 142, 203, 0.3));
+  color: #061018;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.launch-card-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.launch-card-name b {
+  font-size: var(--p-text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launch-card-name small {
+  color: #8f96ad;
+  font-size: 11px;
+}
+
+.launch-status {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  color: #b9bfd3;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.launch-status.live {
+  border-color: rgba(111, 224, 196, 0.5);
+  background: rgba(111, 224, 196, 0.12);
+  color: #8ff0d8;
+}
+
+.launch-status.soon {
+  border-color: rgba(230, 201, 120, 0.5);
+  background: rgba(230, 201, 120, 0.12);
+  color: #f0dfa8;
+}
+
+.launch-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.launch-progress-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: #8f96ad;
+  font-size: 11px;
+}
+
+.launch-progress-row b {
+  color: #e6e9f5;
+  font-size: 12px;
+}
+
+.launch-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.launch-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(100deg, #7ce7d4, #a98dff);
+}
+
+.launch-progress small {
+  color: #8f96ad;
+  font-size: 10px;
+}
+
+.launch-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.launch-metrics div {
+  min-width: 0;
+}
+
+.launch-metrics dt {
+  color: #8f96ad;
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.launch-metrics dd {
+  margin: 2px 0 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.launch-reason {
+  margin: 0;
+  color: #e6c978;
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.launch-details {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  margin-top: auto;
+  border: 1px solid rgba(124, 231, 212, 0.35);
+  border-radius: 10px;
+  background: rgba(124, 231, 212, 0.12);
+  color: #b8f3e7;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.launch-details:hover {
+  background: rgba(124, 231, 212, 0.2);
+}
+
+@media (max-width: 700px) {
+  .launchpad-stats {
+    grid-template-columns: 1fr;
+  }
+}

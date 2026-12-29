@@ -158,7 +158,7 @@ const MENU_SECTIONS = [
     title: "Launchpad & Launches",
     links: [
       { href: "/launches", label: "Explore Launches" },
-      { href: "/terminal", label: "Token Terminal" },
+      { href: "/terminal", label: "Token Launchpad" },
       { href: "/watchlist", label: "Watchlist" },
     ],
   },
@@ -195,7 +195,7 @@ const MENU_SECTIONS = [
 
 const NAV_ITEMS = [
   ["/", "Discover"],
-  ["/terminal", "Terminal"],
+  ["/terminal", "Token Launchpad"],
   ["/creator", "Creator"],
   ["/rewards", "Rewards"],
   ["/portfolio", "Portfolio"],
@@ -521,18 +521,16 @@ export function AppShell({children}:{children:React.ReactNode}) {
               const selected=net.slug===activeNetwork.slug;
               return <button key={net.slug} type="button" role="menuitemradio" aria-checked={selected} className={`network-option${selected?" selected":""}${net.live?"":" soon"}`} onClick={()=>void chooseNetwork(net)} disabled={switching&&selected}>
                 <i className="network-option-dot" style={{background:net.color}} aria-hidden="true"/>
-                <span className="network-option-text"><b>{net.name}</b><small>{net.id>0?`Chain ${net.id}`:"No chain ID"}</small></span>
+                <span className="network-option-text"><b>{net.name}</b></span>
                 <span className={`network-option-tag${net.live?" live":""}`}>{net.live?"Live":"Coming soon"}</span>
-                {selected&&<span className="network-option-check" aria-hidden="true">✓</span>}
               </button>;
             })}
-            <p className="network-menu-note">Only GIWA Sepolia runs live V4 launches and trading. A live network here needs its RPC value in the build settings.</p>
           </div>}
         </div>
         {walletAddress
           ?<button ref={walletButtonRef} className="wallet-button connected" onClick={()=>{setWalletOpen(!walletOpen);setMore(false)}} aria-expanded={walletOpen} aria-controls="wallet-menu" aria-label={`Wallet ${walletAddress}, ${networkOk?"GIWA Sepolia":"wrong network"}`}>
             <span className="wallet-dot" style={networkOk?undefined:{background:"#e6c978",boxShadow:"0 0 8px rgba(230,201,120,.8)"}} aria-hidden="true"/>
-            {walletAddress.slice(0,6)}…{walletAddress.slice(-4)}
+            {walletAddress.slice(0,4)}…{walletAddress.slice(-2)}
           </button>
           :<button className="wallet-button" onClick={()=>void connectWallet()} disabled={walletBusy} aria-busy={walletBusy}>{walletBusy?"Connecting…":"Connect"}</button>}
         <button ref={moreButtonRef} className="more-button menu-toggle" onClick={()=>{setMore(!more);setWalletOpen(false)}} aria-expanded={more} aria-controls="more-menu" aria-label="Menu"><span className="menu-bars" aria-hidden="true"><i/><i/><i/></span></button>

@@ -14,6 +14,9 @@ export type CreateDraft = {
   artworkUrl: string;
   artworkPublicId: string;
   vestingDays: number;
+  revokeFreeze: boolean;
+  revokeMint: boolean;
+  revokeMetadata: boolean;
   step: number;
 };
 
@@ -36,6 +39,9 @@ const defaultDraft: CreateDraft = {
   artworkUrl: "",
   artworkPublicId: "",
   vestingDays: 30,
+  revokeFreeze: true,
+  revokeMint: true,
+  revokeMetadata: true,
   step: 1,
 };
 let cachedRaw: string | null | undefined;
@@ -69,6 +75,10 @@ function parseDraft(raw: string | null): CreateDraft {
         (VESTING_OPTIONS as readonly number[]).includes(value.vestingDays)
           ? value.vestingDays
           : defaultDraft.vestingDays,
+      revokeFreeze: typeof value.revokeFreeze === "boolean" ? value.revokeFreeze : defaultDraft.revokeFreeze,
+      revokeMint: typeof value.revokeMint === "boolean" ? value.revokeMint : defaultDraft.revokeMint,
+      revokeMetadata:
+        typeof value.revokeMetadata === "boolean" ? value.revokeMetadata : defaultDraft.revokeMetadata,
       step,
     };
   } catch {

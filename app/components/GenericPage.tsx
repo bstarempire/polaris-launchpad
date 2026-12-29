@@ -150,7 +150,7 @@ function socialUrl(value:string,kind:"website"|"x"|"telegram"){
 
 function Create() {
  const [draft,updateDraft]=useCreateDraft();
- const {name,symbol,description,totalSupply,website,twitter,telegram,metadataURI,artworkUrl,vestingDays}=draft;
+ const {name,symbol,description,totalSupply,website,twitter,telegram,metadataURI,artworkUrl,vestingDays,revokeFreeze,revokeMint,revokeMetadata}=draft;
  const wallet=useContext(WalletContext);
  const [configStatus,setConfigStatus]=useState<{status:string;configId?:string;error?:string}|null>(null);
  const [busy,setBusy]=useState(false);
@@ -248,6 +248,7 @@ function Create() {
            totalSupply:totalSupply.replace(/[,\s]/g,""),
            decimals:TOKEN_DECIMALS,
            vestingDays,
+           authorities:{freezeRevoked:revokeFreeze,mintRevoked:revokeMint,metadataRevoked:revokeMetadata},
            ...(artworkUrl?{image:artworkUrl}:{}),
            ...(websiteUrl?{website:websiteUrl}:{}),
            ...(twitterUrl?{twitter:twitterUrl}:{}),
@@ -357,7 +358,16 @@ function Create() {
      </div>
    </section>
    <section className="studio-card">
-     <div className="studio-card-head"><span className="studio-step">05</span><div><h3>Trust &amp; Safeguards</h3><p>Fixed by the verified on-chain Config. This page cannot change them.</p></div></div>
+     <div className="studio-card-head"><span className="studio-step">05</span><div><h3>Trust &amp; Authority Revocation</h3><p>Choose which authorities to revoke. Your choice is saved in the token metadata.</p></div></div>
+     <div className="trust-toggles">
+       <label className="trust-toggle"><span><b>Revoke Freeze Authority</b><small>Guarantees token accounts can never be frozen. Essential for liquidity pools.</small></span><span className="toggle-track"><input type="checkbox" checked={revokeFreeze} onChange={event=>updateDraft({revokeFreeze:event.target.checked})} aria-label="Revoke Freeze Authority"/><i aria-hidden="true"/></span></label>
+       <label className="trust-toggle"><span><b>Revoke Mint Authority</b><small>Supply becomes 100% fixed forever. No new tokens can ever be printed.</small></span><span className="toggle-track"><input type="checkbox" checked={revokeMint} onChange={event=>updateDraft({revokeMint:event.target.checked})} aria-label="Revoke Mint Authority"/><i aria-hidden="true"/></span></label>
+       <label className="trust-toggle"><span><b>Revoke Metadata Authority</b><small>Token name, symbol, logo and links become permanently immutable.</small></span><span className="toggle-track"><input type="checkbox" checked={revokeMetadata} onChange={event=>updateDraft({revokeMetadata:event.target.checked})} aria-label="Revoke Metadata Authority"/><i aria-hidden="true"/></span></label>
+     </div>
+     <p className="studio-note">The verified V4 Config fixes the supply at launch. The metadata records these choices for readers of the token file.</p>
+   </section>
+   <section className="studio-card">
+     <div className="studio-card-head"><span className="studio-step">06</span><div><h3>Trust &amp; Safeguards</h3><p>Fixed by the verified on-chain Config. This page cannot change them.</p></div></div>
      <div className="trust-grid">
        <div className="trust-card"><span className="trust-icon" aria-hidden="true">◆</span><b>Fixed supply</b><p>No arbitrary minting. The supply is set at launch.</p><span className="trust-tag">Enforced</span></div>
        <div className="trust-card"><span className="trust-icon" aria-hidden="true">◇</span><b>Verified bonding curve</b><p>Each quote comes from the on-chain V4 curve.</p><span className="trust-tag">On-chain</span></div>
@@ -375,6 +385,7 @@ function Create() {
        <dt>Total supply</dt><dd>{supplyReadout} · {TOKEN_DECIMALS} decimals</dd>
        <dt>Social links</dt><dd>{[website,twitter,telegram].map(value=>value.trim()).filter(Boolean).length||"none"}</dd>
        <dt>Vesting</dt><dd>{vestingDays} days</dd>
+       <dt>Revoked</dt><dd>{[revokeFreeze&&"freeze",revokeMint&&"mint",revokeMetadata&&"metadata"].filter(Boolean).join(", ")||"none"}</dd>
        <dt>Network</dt><dd>{wallet.network.name}{wallet.network.live?"":" · launches use GIWA Sepolia"}</dd>
        <dt>Creator</dt><dd>{wallet.address?<span title={wallet.address}>{shortAddress(wallet.address)}</span>:"Connect wallet"}</dd>
      </dl>

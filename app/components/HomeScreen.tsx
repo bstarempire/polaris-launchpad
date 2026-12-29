@@ -4,9 +4,9 @@ import Link from "next/link";
 import { AppShell } from "./Polaris";
 
 const QUICK_TOOLS = [
-  { href: "/launches", label: "Launchpad", note: "Browse launches", glyph: "◎" },
+  { href: "/launches", label: "Explore Launches", note: "Browse every launch", glyph: "◎" },
   { href: "/create", label: "Create Token", note: "Start a launch", glyph: "✦" },
-  { href: "/terminal", label: "Token Terminal", note: "Launch lifecycle", glyph: "▤" },
+  { href: "/terminal", label: "Token Launchpad", note: "Browse and participate in verified token launches", glyph: "▤" },
   { href: "/liquidity", label: "Liquidity", note: "Positions and pools", glyph: "≈" },
   { href: "/rewards", label: "Rewards", note: "Points and rewards", glyph: "★" },
   { href: "/portfolio", label: "Portfolio", note: "Wallet view", glyph: "◇" },
@@ -21,10 +21,6 @@ export default function HomeScreen() {
             <h1 id="home-hero-title">
               Everything You Need to <em>Launch Your Next Big Memecoin.</em>
             </h1>
-            <p>
-              Create tokens, launch projects, discover opportunities and grow your Web3 community on
-              GIWA.
-            </p>
             <div className="home-hero-actions">
               <Link className="home-cta primary" href="/create">
                 Create a Token
@@ -73,7 +69,7 @@ export default function HomeScreen() {
               <b>Product</b>
               <Link href="/launches">Launchpad</Link>
               <Link href="/create">Create Token</Link>
-              <Link href="/terminal">Terminal</Link>
+              <Link href="/terminal">Token Launchpad</Link>
               <Link href="/liquidity">Liquidity</Link>
               <Link href="/rewards">Rewards</Link>
             </div>
