@@ -64,6 +64,13 @@ export const LIVE_ERC20_ABI = [
     inputs: [{ name: "account", type: "address" }],
     outputs: [{ name: "", type: "uint256" }],
   },
+  {
+    type: "function",
+    name: "totalSupply",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
 ] as const;
 
 /**
@@ -124,6 +131,9 @@ export function createGiwaPublicClient() {
       retryCount: 2,
       retryDelay: 400,
       fetchFn: limitedFetch,
+      // One HTTP request carries several JSON-RPC calls. This keeps the number
+      // of requests inside the public rate limit without slowing the page.
+      batch: { wait: 10 },
     }),
   });
 }

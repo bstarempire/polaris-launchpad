@@ -143,18 +143,24 @@ cost basis or P&L is claimed.
 | --- | --- |
 | `npx tsc --noEmit` | pass |
 | `npm run build` | pass, `/launches/[chainId]/[tokenAddress]` compiled |
-| `GET /api/live/launches` | `ready`, 15 real launches found by the log scan, names read (e.g. `POLA`) |
+| `GET /api/live/launches` | `ready`, 13–16 real launches from the log scan, names read (`POLA`, `POL`, `WAYANG`), 8 curve summaries, 7.4 s |
 | `GET /api/live/launch?token=0x5B83…5B4ed` | `ready`, `Trading`, `bonding-curve`, `tradeCandidate: true`, resolved by `factory-view`, 3.4 s |
 | `GET /api/live/candles?token=0x8Ab8…99A9&interval=1m` | `ready`, 2 real trades → 1 candle, range 45000143–45018142 |
 | `GET /api/live/portfolio?address=0x922A…68a3` | `ready`, 1 holding (`ONDEL` 3 485 361.48), 2 trade rows |
 | Routes `/launch/…`, `/launches/…`, `/portfolio`, `/launches`, `/create` | HTTP 200 |
+| Token page in the cloud browser | chart canvas drawn, 2 trade rows, markers `Buy`/`Sell`, spot `5.5889e-12 WETH`, market cap `0.005589 WETH`, volume `0.001272 WETH` |
+| Discover in the cloud browser | table lists the indexed launches with `Active` / `INDEXED` status and the coverage note |
+
+Screenshots: `shots/phase9-token-chart.png`, `shots/phase9-launches.png` (not committed).
 
 Not tested:
 
 - **No wallet transaction was sent.** This VM has no funded test wallet and no
   browser wallet, so create → buy → sell → portfolio were not executed end to end.
-- The chart, the token page and the portfolio page were not viewed in a browser
-  (cloud browser unavailable). Only their APIs and HTTP status were checked.
+- The portfolio page was not viewed with a connected wallet. Its API answered with
+  real positions for a chain wallet, but the page shows its connect notice without
+  a wallet.
+- The buy/sell panel was not exercised; it needs a wallet that can sign.
 
 ## 8. Outstanding issues
 

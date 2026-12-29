@@ -19,7 +19,7 @@ import {
 /** First block at which the GIWA V4 launch factory has code (binary search, 2026-12-29). */
 export const LAUNCH_FACTORY_DEPLOY_BLOCK = BigInt(33189037);
 export const LOG_WINDOW = BigInt(9000);
-const WINDOWS_PER_REFRESH = 12;
+const WINDOWS_PER_REFRESH = 30;
 const REFRESH_MS = 15_000;
 
 export const LAUNCH_CREATED_EVENT = parseAbiItem(

@@ -1963,6 +1963,37 @@ body {
   font-size: 13px;
 }
 
+/* Token headline stats */
+.token-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.token-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.token-stats span {
+  color: #8f96ad;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.token-stats b {
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .token-stats {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
+
 /* Portfolio */
 .portfolio-stats {
   display: grid;

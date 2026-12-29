@@ -29,46 +29,50 @@ export const CURVE_STATUS_LABELS: Record<number, string> = {
 
 /** Classify the venue and the executable state of one authenticated curve. */
 export function describeTokenState(snapshot: CurveSnapshot): TokenTradingState {
-  const { state } = snapshot;
-  const label = CURVE_STATUS_LABELS[state.status] ?? "Unknown";
-  if (state.status === 3) {
+  return describeCurveStatus(snapshot.state.status, snapshot.state.canonicalPool);
+}
+
+/** The same classification from a raw curve status read (used by list views). */
+export function describeCurveStatus(status: number, canonicalPool: Address): TokenTradingState {
+  const label = CURVE_STATUS_LABELS[status] ?? "Unknown";
+  if (status === 3) {
     return {
       venue: "graduated-pool",
-      curveStatus: state.status,
+      curveStatus: status,
       curveStatusLabel: label,
       tradeable: false,
       reason:
         "This launch has graduated: the curve is closed and liquidity moved to the canonical V4 pool. Pool swaps are not enabled in Polaris yet, so no trade can be sent for this token.",
-      canonicalPool: state.canonicalPool,
+      canonicalPool,
     };
   }
-  if (state.status === 2) {
+  if (status === 2) {
     return {
       venue: "bonding-curve",
-      curveStatus: state.status,
+      curveStatus: status,
       curveStatusLabel: label,
       tradeable: false,
       reason: "The curve reached its migration target. A permissionless migrate() transaction must run before any further trade.",
-      canonicalPool: state.canonicalPool,
+      canonicalPool,
     };
   }
-  if (state.status === 1) {
+  if (status === 1) {
     return {
       venue: "bonding-curve",
-      curveStatus: state.status,
+      curveStatus: status,
       curveStatusLabel: label,
       tradeable: true,
       reason: null,
-      canonicalPool: state.canonicalPool,
+      canonicalPool,
     };
   }
   return {
     venue: "bonding-curve",
-    curveStatus: state.status,
+    curveStatus: status,
     curveStatusLabel: label,
     tradeable: false,
-    reason: `Curve status ${state.status} is not a trading state. Live trading is disabled.`,
-    canonicalPool: state.canonicalPool,
+    reason: `Curve status ${status} is not a trading state. Live trading is disabled.`,
+    canonicalPool,
   };
 }
 

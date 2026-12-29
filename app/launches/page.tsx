@@ -107,7 +107,7 @@ function LaunchesContent() {
     const timeout = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 15000);
+    }, 45000);
     async function load() {
       setLiveState("loading");
       setLiveError("");
@@ -129,7 +129,7 @@ function LaunchesContent() {
         setLiveState("ready");
       } catch (error) {
         if (timedOut) {
-          setLiveError("The launch index did not answer within 15 seconds. Try the retry button.");
+          setLiveError("The launch factory log read did not answer within 45 seconds. Try the retry button.");
           setLiveState("blocked");
           return;
         }

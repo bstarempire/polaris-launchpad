@@ -95,6 +95,13 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
 
   const candles = useMemo(() => data?.candles ?? [], [data]);
   const hasData = candles.length > 0;
+  // Tiny token prices need more decimals on the axis than the default.
+  const precision = useMemo(() => {
+    const positive = candles.map((candle) => candle.low).filter((value) => value > 0);
+    if (!positive.length) return 8;
+    const smallest = Math.min(...positive);
+    return Math.min(16, Math.max(2, Math.ceil(-Math.log10(smallest)) + 3));
+  }, [candles]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -118,12 +125,12 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
         borderDownColor: "#d879a8",
         wickUpColor: "#64d9c5",
         wickDownColor: "#d879a8",
-        priceFormat: { type: "price", precision: 10, minMove: 0.0000000001 },
+        priceFormat: { type: "price", precision, minMove: 10 ** -precision },
       })
       : chart.addSeries(LineSeries, {
         color: "#64d9c5",
         lineWidth: 2,
-        priceFormat: { type: "price", precision: 10, minMove: 0.0000000001 },
+        priceFormat: { type: "price", precision, minMove: 10 ** -precision },
       });
     priceSeriesRef.current = priceSeries;
 
@@ -182,7 +189,7 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
       chartRef.current = null;
       chart.remove();
     };
-  }, [candles, data, hasData, style]);
+  }, [candles, data, hasData, style, precision]);
 
   return <div className="candle-chart">
     <div className="chart-toolbar">

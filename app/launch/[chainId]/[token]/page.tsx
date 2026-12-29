@@ -67,6 +67,11 @@ type LiveLaunch = {
   stateBlock: string;
   venue?: "bonding-curve" | "graduated-pool";
   spotPrice?: string | null;
+  totalSupply?: string;
+  totalSupplyText?: string;
+  marketCapQuote?: string | null;
+  volumeQuote?: string | null;
+  tradeCount?: number;
   configHash?: string;
   tradesCoveredFromBlock?: string;
   tradesCoveredToBlock?: string;
@@ -124,7 +129,19 @@ function formatRatio(value: number) {
   if (!Number.isFinite(value) || value <= 0) return "—";
   if (value >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
   if (value >= 1) return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
-  return value.toFixed(10).replace(/0+$/, "").replace(/\.$/, "") || "0";
+  // Launch tokens trade at tiny prices, so small values keep their significant digits.
+  if (value < 0.000001) return value.toExponential(4);
+  return value.toPrecision(6).replace(/0+$/, "").replace(/\.$/, "") || "0";
+}
+
+/** Short number for a headline stat. Returns an em dash for a missing value. */
+function formatCompact(value: string | null | undefined) {
+  if (!value) return "—";
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return "—";
+  if (numeric === 0) return "0";
+  if (numeric < 0.000001) return numeric.toExponential(4);
+  return numeric.toLocaleString(undefined, { maximumFractionDigits: 6 });
 }
 
 /** Price of one indexed trade, in quote units per base unit. */
@@ -565,9 +582,10 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
             <p className="detail-meta">GIWA Sepolia · block {launch.stateBlock}{readAt?` · read ${readAt}`:""} · {launch.tradeCandidate?"trading enabled":"trading disabled"}</p>
           </div>
         </div>
-        <div className="detail-stats">
-          <b>{spotPrice} {launch.quoteToken.symbol}</b>
-          <span>Spot price from curve reserves</span>
+        <div className="detail-stats token-stats">
+          <div><span>Spot price</span><b>{spotPrice} {launch.quoteToken.symbol}</b></div>
+          <div><span>Market cap · supply × reserves</span><b>{formatCompact(launch.marketCapQuote)} {launch.marketCapQuote ? launch.quoteToken.symbol : "—"}</b></div>
+          <div><span>Volume · {launch.tradeCount ?? 0} trade{(launch.tradeCount ?? 0) === 1 ? "" : "s"}</span><b>{formatCompact(launch.volumeQuote)} {launch.volumeQuote ? launch.quoteToken.symbol : "—"}</b></div>
         </div>
       </div>
       <div className="detail-grid">

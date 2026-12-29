@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import { ammoraLaunchPoolV4Abi } from "@ammora-protocol/sdk";
 import { createGiwaPublicClient, GIWA_CHAIN_ID, LIVE_ERC20_ABI } from "../../../../lib/live/giwa";
 import { listIndexedLaunches, type IndexedLaunch } from "../../../../lib/live/indexer";
-import { authenticateCurve, reservePrice } from "../../../../lib/live/market";
-import { describeTokenState } from "../../../../lib/live/trading";
+import { reservePrice } from "../../../../lib/live/market";
+import { CURVE_STATUS_LABELS, describeCurveStatus } from "../../../../lib/live/trading";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,8 +24,14 @@ type Summary = {
 const summaries = new Map<string, { value: Summary; storedAt: number }>();
 const SUMMARY_MS = 20_000;
 
-/** Read one curve summary per launch, with a small concurrency and a short cache. */
-async function readSummaries(launches: IndexedLaunch[]) {
+/**
+ * Curve status and reserves for the list.
+ *
+ * These are plain curve getters (no authentication), sent in small groups so
+ * the transport can batch them into a few HTTP requests. Trading itself still
+ * needs the token page's full curve authentication.
+ */
+async function readSummaries(launches: IndexedLaunch[], tokenDecimals: Map<string, number>) {
   const results = new Map<string, Summary>();
   const now = Date.now();
   const queue: IndexedLaunch[] = [];
@@ -35,43 +42,59 @@ async function readSummaries(launches: IndexedLaunch[]) {
   }
 
   const client = createGiwaPublicClient();
-  const workers = Array.from({ length: 2 }, async () => {
-    while (queue.length > 0) {
-      const launch = queue.shift();
-      if (!launch) return;
-      try {
-        const snapshot = await authenticateCurve(launch.curve, launch.token);
-        const state = describeTokenState(snapshot);
-        const quoteDecimals = await client.readContract({
-          address: snapshot.state.quoteToken,
+  const groups: IndexedLaunch[][] = [];
+  for (let index = 0; index < queue.length; index += 4) groups.push(queue.slice(index, index + 4));
+
+  for (const group of groups) {
+    try {
+      const reads = await Promise.all(group.map(async (launch) => {
+        const [status, baseReserve, quoteReserve, threshold, quoteToken] = await Promise.all([
+          client.readContract({ address: launch.curve, abi: ammoraLaunchPoolV4Abi, functionName: "status" }),
+          client.readContract({ address: launch.curve, abi: ammoraLaunchPoolV4Abi, functionName: "baseReserve" }),
+          client.readContract({ address: launch.curve, abi: ammoraLaunchPoolV4Abi, functionName: "quoteReserve" }),
+          client.readContract({ address: launch.curve, abi: ammoraLaunchPoolV4Abi, functionName: "migrationQuoteThreshold" }),
+          client.readContract({ address: launch.curve, abi: ammoraLaunchPoolV4Abi, functionName: "quoteToken" }),
+        ]);
+        return { launch, status, baseReserve, quoteReserve, threshold, quoteToken };
+      }));
+      const quoteTokens = Array.from(new Set(reads.map((read) => read.quoteToken.toLowerCase())));
+      const quoteDecimals = new Map<string, number>();
+      await Promise.all(quoteTokens.map(async (quoteToken) => {
+        const decimals = await client.readContract({
+          address: quoteToken as `0x${string}`,
           abi: LIVE_ERC20_ABI,
           functionName: "decimals",
         });
-        const price = reservePrice(
-          snapshot.state.baseReserve,
-          snapshot.state.quoteReserve,
-          snapshot.config.config.tokenDecimals,
-          quoteDecimals,
-        );
+        quoteDecimals.set(quoteToken, decimals);
+      }));
+
+      for (const read of reads) {
+        const curveStatus = Number(read.status);
+        const label = CURVE_STATUS_LABELS[curveStatus] ?? "Unknown";
+        const state = describeCurveStatus(curveStatus, "0x0000000000000000000000000000000000000000");
+        const decimals = tokenDecimals.get(read.launch.token.toLowerCase()) ?? 18;
+        const price = reservePrice(read.baseReserve, read.quoteReserve, decimals, quoteDecimals.get(read.quoteToken.toLowerCase()) ?? 18);
         const value: Summary = {
-          status: state.tradeable ? "ACTIVE" : state.curveStatusLabel.toUpperCase().replace(/\s+/g, "_"),
-          curveStatus: state.curveStatus,
-          curveStatusLabel: state.curveStatusLabel,
+          status: state.tradeable ? "ACTIVE" : label.toUpperCase().replace(/\s+/g, "_"),
+          curveStatus,
+          curveStatusLabel: label,
           venue: state.venue,
           tradeable: state.tradeable,
-          baseReserve: snapshot.state.baseReserve.toString(),
-          quoteReserve: snapshot.state.quoteReserve.toString(),
-          migrationQuoteThreshold: snapshot.config.config.migrationQuoteThreshold.toString(),
+          baseReserve: read.baseReserve.toString(),
+          quoteReserve: read.quoteReserve.toString(),
+          migrationQuoteThreshold: read.threshold.toString(),
           spotPrice: price > 0 ? price.toString() : null,
         };
-        summaries.set(launch.token.toLowerCase(), { value, storedAt: Date.now() });
-        results.set(launch.token.toLowerCase(), value);
-      } catch {
-        // A failed read leaves the launch listed without market numbers.
+        summaries.set(read.launch.token.toLowerCase(), { value, storedAt: Date.now() });
+        results.set(read.launch.token.toLowerCase(), value);
       }
+    } catch (error) {
+      console.warn("Launch curve summary read failed", {
+        curves: group.map((launch) => launch.curve),
+        message: error instanceof Error ? error.message.slice(0, 200) : "unknown",
+      });
     }
-  });
-  await Promise.all(workers);
+  }
   return results;
 }
 
@@ -103,7 +126,11 @@ export async function GET() {
         }
       }
     }));
-    const summariesByToken = await readSummaries(items);
+    const decimalsByToken = new Map<string, number>();
+    for (const [token, meta] of metadata.entries()) {
+      if (meta.decimals !== null) decimalsByToken.set(token, meta.decimals);
+    }
+    const summariesByToken = await readSummaries(items, decimalsByToken);
 
     const rows = items.map((item) => {
       const meta = metadata.get(item.token.toLowerCase());

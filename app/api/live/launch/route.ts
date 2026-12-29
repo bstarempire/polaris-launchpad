@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAddress, getAddress } from "viem";
+import { formatUnits, isAddress, getAddress } from "viem";
 import { createGiwaPublicClient, GIWA_CHAIN_ID, GIWA_LAUNCH_FACTORY, LIVE_ERC20_ABI } from "../../../../lib/live/giwa";
 import { findContractDeployBlock, findIndexedLaunch, resolveTokenCurve } from "../../../../lib/live/indexer";
 import { readCurveTrades, reservePrice } from "../../../../lib/live/market";
@@ -49,13 +49,14 @@ export async function GET(request: Request) {
       }, { status: 422, headers: { "Cache-Control": "no-store" } });
     }
 
-    const [name, symbol, decimals, quoteName, quoteSymbol, quoteDecimals] = await Promise.all([
+    const [name, symbol, decimals, quoteName, quoteSymbol, quoteDecimals, totalSupply] = await Promise.all([
       publicClient.readContract({ address: token, abi: LIVE_ERC20_ABI, functionName: "name" }),
       publicClient.readContract({ address: token, abi: LIVE_ERC20_ABI, functionName: "symbol" }),
       publicClient.readContract({ address: token, abi: LIVE_ERC20_ABI, functionName: "decimals" }),
       publicClient.readContract({ address: snapshot.state.quoteToken, abi: LIVE_ERC20_ABI, functionName: "name" }),
       publicClient.readContract({ address: snapshot.state.quoteToken, abi: LIVE_ERC20_ABI, functionName: "symbol" }),
       publicClient.readContract({ address: snapshot.state.quoteToken, abi: LIVE_ERC20_ABI, functionName: "decimals" }),
+      publicClient.readContract({ address: token, abi: LIVE_ERC20_ABI, functionName: "totalSupply" }),
     ]);
     if (snapshot.config.config.tokenDecimals !== decimals) {
       throw new Error("The token decimals do not match the authenticated on-chain Config.");
@@ -67,6 +68,12 @@ export async function GET(request: Request) {
       ? { trades: [], coveredFromBlock: null, coveredToBlock: null, complete: false }
       : await readCurveTrades(resolved.curve, launchBlock, 3);
     const spot = reservePrice(snapshot.state.baseReserve, snapshot.state.quoteReserve, decimals, quoteDecimals);
+    const supply = Number(formatUnits(totalSupply, decimals));
+    const marketCapQuote = spot > 0 && Number.isFinite(supply) ? supply * spot : null;
+    const volumeQuote = tradeRead.trades.reduce(
+      (sum, trade) => sum + Number(formatUnits(BigInt(trade.quoteAmount), quoteDecimals)),
+      0,
+    );
 
     return NextResponse.json({
       status: "ready",
@@ -96,6 +103,11 @@ export async function GET(request: Request) {
       tradeCandidate: state.tradeable,
       executionReason: state.reason,
       spotPrice: spot > 0 ? spot.toString() : null,
+      totalSupply: totalSupply.toString(),
+      totalSupplyText: String(supply),
+      marketCapQuote: marketCapQuote === null ? null : String(marketCapQuote),
+      volumeQuote: volumeQuote > 0 ? String(volumeQuote) : null,
+      tradeCount: tradeRead.trades.length,
       resolvedBy: resolved.source,
       recentTrades: tradeRead.trades.slice(0, 100),
       tradesCoveredFromBlock: tradeRead.coveredFromBlock,
