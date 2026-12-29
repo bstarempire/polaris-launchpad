@@ -66,9 +66,64 @@ export const LIVE_ERC20_ABI = [
   },
 ] as const;
 
+/**
+ * The public GIWA Sepolia RPC answers 429 "over rate limit" to bursts of
+ * eth_call requests. Every server read goes through one gate: at most two
+ * requests in flight, and a bounded retry with backoff on 429 and 5xx.
+ */
+const MAX_CONCURRENT_RPC = 2;
+const RPC_RETRY_ATTEMPTS = 5;
+
+let activeRequests = 0;
+const waiting: (() => void)[] = [];
+
+function acquireSlot(): Promise<void> {
+  if (activeRequests < MAX_CONCURRENT_RPC) {
+    activeRequests += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    waiting.push(() => {
+      activeRequests += 1;
+      resolve();
+    });
+  });
+}
+
+function releaseSlot() {
+  activeRequests -= 1;
+  const next = waiting.shift();
+  if (next) next();
+}
+
+function sleep(milliseconds: number) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+const limitedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  await acquireSlot();
+  try {
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < RPC_RETRY_ATTEMPTS; attempt += 1) {
+      response = await fetch(input, init);
+      if (response.status !== 429 && response.status < 500) return response;
+      const backoff = 250 * (attempt + 1) + Math.floor(Math.random() * 200);
+      await sleep(backoff);
+    }
+    return response as Response;
+  } finally {
+    releaseSlot();
+  }
+};
+
 export function createGiwaPublicClient() {
   return createPublicClient({
     chain: GIWA_CHAIN,
-    transport: http(GIWA_RPC, { timeout: 12_000, retryCount: 0 }),
+    transport: http(GIWA_RPC, {
+      timeout: 20_000,
+      retryCount: 2,
+      retryDelay: 400,
+      fetchFn: limitedFetch,
+    }),
   });
 }

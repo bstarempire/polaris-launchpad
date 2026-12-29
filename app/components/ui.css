@@ -1922,6 +1922,82 @@ body {
   line-height: 1.45;
 }
 
+/* Token chart */
+.candle-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.candle-chart .chart-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.candle-chart .chart {
+  width: 100%;
+  min-height: 380px;
+}
+
+.chart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 240px;
+  padding: 20px;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  color: #8f96ad;
+  font-size: 12px;
+  text-align: center;
+}
+
+.chart-empty b {
+  color: #e6e9f5;
+  font-size: 13px;
+}
+
+/* Portfolio */
+.portfolio-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.portfolio-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.portfolio-stats span {
+  color: #8f96ad;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.portfolio-stats b {
+  font-size: 14px;
+}
+
+@media (max-width: 700px) {
+  .portfolio-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Create studio cards */
 .studio-stack {
   display: flex;

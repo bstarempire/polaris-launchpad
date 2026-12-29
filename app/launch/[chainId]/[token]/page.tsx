@@ -38,6 +38,7 @@ import {
   LIVE_ERC20_ABI,
 } from "../../../../lib/live/giwa";
 import { Address as AddressControl, StatusBadge } from "../../../components/ui";
+import CandleChart from "../../../components/CandleChart";
 
 type LiveLaunch = {
   status: "ready" | "blocked";
@@ -64,6 +65,12 @@ type LiveLaunch = {
   tradeCandidate: boolean;
   executionReason: string | null;
   stateBlock: string;
+  venue?: "bonding-curve" | "graduated-pool";
+  spotPrice?: string | null;
+  configHash?: string;
+  tradesCoveredFromBlock?: string;
+  tradesCoveredToBlock?: string;
+  tradesComplete?: boolean;
   recentTrades: LiveTrade[];
 };
 
@@ -73,6 +80,7 @@ type LiveTrade = {
   quoteAmount: string;
   feeAmount: string;
   blockNumber: string;
+  blockTimestamp?: string | null;
   transactionHash: Hex;
   logIndex: number;
   traderAddress: Address;
@@ -133,35 +141,6 @@ function sortTrades(trades: LiveTrade[]) {
     if (byBlock !== BigInt(0)) return byBlock > BigInt(0) ? 1 : -1;
     return left.logIndex - right.logIndex;
   });
-}
-
-/** Honest SVG of realized trade prices. It draws no candles and no volume. */
-function LivePriceChart({ prices, spot, quoteSymbol, baseSymbol }: { prices: number[]; spot: number; quoteSymbol: string; baseSymbol: string }) {
-  const values = prices.length ? prices : spot > 0 ? [spot] : [];
-  const width = 640;
-  const height = 260;
-  const padX = 60;
-  const padY = 30;
-  if (!values.length) {
-    return <div className="empty-state"><b>No curve price yet</b><p>The curve reserves are not readable at this block. No fallback price is shown.</p></div>;
-  }
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || max * 0.1 || 1;
-  const low = min - span * 0.14;
-  const high = max + span * 0.14;
-  const px = (index: number) => values.length === 1 ? width / 2 : padX + (index * (width - padX * 2)) / (values.length - 1);
-  const py = (value: number) => padY + (height - padY * 2) * (1 - (value - low) / (high - low));
-  const line = values.map((value, index) => `${px(index).toFixed(1)},${py(value).toFixed(1)}`).join(" ");
-  return <svg className="price-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Curve price in ${quoteSymbol} per ${baseSymbol}. ${prices.length} indexed trade points.`}>
-    {[max, (max + min) / 2, min].map((value, index) => <g key={index}>
-      <line x1={padX} x2={width - padX} y1={py(value)} y2={py(value)} stroke="rgba(255,255,255,.07)" strokeWidth="1"/>
-      <text x={padX - 8} y={py(value) + 3} textAnchor="end" fill="#8f96ad" fontSize="9">{formatRatio(value)}</text>
-    </g>)}
-    {values.length > 1 && <polyline points={line} fill="none" stroke="#64d9c5" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>}
-    {values.map((value, index) => <circle key={index} cx={px(index)} cy={py(value)} r={values.length > 60 ? 1.6 : 3} fill="#0c0e1b" stroke="#64d9c5" strokeWidth="1.6"/> )}
-    {prices.length === 0 && <text x={width / 2} y={height - 10} textAnchor="middle" fill="#8f96ad" fontSize="10">Start point from curve reserves</text>}
-  </svg>;
 }
 
 function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
@@ -567,9 +546,6 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
   const spotPrice = spotValue > 0 ? formatRatio(spotValue) : "—";
   const orderedTrades = sortTrades(launch?.recentTrades ?? []);
   const newestTrades = [...orderedTrades].reverse();
-  const tradePrices = orderedTrades
-    .map((trade) => tradePrice(trade, baseDecimals, quoteDecimals))
-    .filter((value) => Number.isFinite(value) && value > 0);
   const curveProgress = launch && migrationTargetRaw > BigInt(0)
     ? Math.min(100, Math.max(0, (Number(formatUnits(quoteReserveRaw, quoteDecimals)) / Number(formatUnits(migrationTargetRaw, quoteDecimals))) * 100))
     : 0;
@@ -597,9 +573,8 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
       <div className="detail-grid">
         <section className="research">
           <div className="chart-card">
-            <div className="chart-toolbar"><b>Curve price history</b><span>{tradePrices.length ? `${tradePrices.length} indexed trade${tradePrices.length === 1 ? "" : "s"}` : "Spot price from reserves"}</span></div>
-            <LivePriceChart prices={tradePrices} spot={spotValue} quoteSymbol={launch.quoteToken.symbol} baseSymbol={launch.token.symbol}/>
-            <p className="panel-note chart-note">{tradePrices.length ? `Each point is the realized price of one indexed trade (${launch.quoteToken.symbol} ÷ ${launch.token.symbol}), oldest to newest. No candles or volume are drawn.` : "0 trades yet — be the first to trade"}</p>
+            <div className="chart-toolbar"><b>Curve price · {launch.token.symbol}</b><span>Realized trades on the V4 curve</span></div>
+            <CandleChart token={launch.token.address} quoteSymbol={launch.quoteToken.symbol}/>
           </div>
           <div className="detail-card">
             <h3>Recent trades</h3>
@@ -612,8 +587,8 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
                 <span className="trade-price">{formatRatio(price)} {launch.quoteToken.symbol}<small>Block {trade.blockNumber}</small></span>
                 <Link href={`${explorer}/tx/${trade.transactionHash}`} target="_blank" rel="noreferrer">Tx ↗</Link>
               </div>;
-            })}</div> : <p className="panel-note">The GIWA index returned no trades for this curve. Polaris shows no rows, candles or volume. 0 trades yet — be the first to trade.</p>}
-            <p className="panel-note">Trades come from the GIWA index for this token and curve. Each row links to its GIWA Sepolia explorer transaction.</p>
+            })}</div> : <p className="panel-note">No Swap event was found on this curve in the scanned block range. Polaris shows no rows, candles or volume. 0 trades yet — be the first to trade.</p>}
+            <p className="panel-note">Each row is decoded from a curve Swap event{launch.tradesCoveredFromBlock?` inside blocks ${launch.tradesCoveredFromBlock}–${launch.tradesCoveredToBlock ?? launch.stateBlock}`:""}. {launch.tradesComplete===false?"The scan does not reach the head block yet, so newer trades may be missing.":"The scan reaches the head block."}</p>
           </div>
           <div className="detail-card">
             <h3>Curve state</h3>

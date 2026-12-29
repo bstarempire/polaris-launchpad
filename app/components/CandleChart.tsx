@@ -1,0 +1,205 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createChart,
+  CandlestickSeries,
+  LineSeries,
+  HistogramSeries,
+  createSeriesMarkers,
+} from "lightweight-charts";
+import type { IChartApi, ISeriesApi, UTCTimestamp } from "lightweight-charts";
+
+type Candle = {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volumeQuote: number;
+  volumeBase: number;
+  trades: number;
+};
+
+type Trade = {
+  isBuy: boolean;
+  quoteAmount: string;
+  baseAmount: string;
+  blockTimestamp: string | null;
+  blockNumber: string;
+  transactionHash: string;
+  logIndex: number;
+};
+
+type CandleResponse = {
+  status: "ready" | "blocked";
+  reason?: string;
+  error?: string;
+  candles?: Candle[];
+  trades?: Trade[];
+  tradeCount?: number;
+  undatedTrades?: number;
+  emptyReason?: string | null;
+  quoteSymbol?: string;
+  symbol?: string;
+  spotPrice?: number | null;
+  coveredFromBlock?: string;
+  coveredToBlock?: string;
+  headBlock?: string;
+  complete?: boolean;
+};
+
+const INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
+type Interval = (typeof INTERVALS)[number];
+
+/**
+ * Candlestick and line chart for one GIWA launch curve.
+ * Data comes from `/api/live/candles`, which buckets real curve `Swap` logs.
+ * When the curve has no trades the chart shows an empty state, not sample data.
+ */
+export default function CandleChart({ token, quoteSymbol }: { token: string; quoteSymbol: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const priceSeriesRef = useRef<ISeriesApi<"Candlestick"> | ISeriesApi<"Line"> | null>(null);
+  const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+
+  const [interval, setIntervalValue] = useState<Interval>("5m");
+  const [style, setStyle] = useState<"candles" | "line">("candles");
+  const [data, setData] = useState<CandleResponse | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "blocked">("loading");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      setState("loading");
+      try {
+        const url = new URL("/api/live/candles", window.location.origin);
+        url.searchParams.set("token", token);
+        url.searchParams.set("interval", interval);
+        const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+        const body = (await response.json()) as CandleResponse;
+        if (!response.ok || body.status !== "ready") {
+          throw new Error(body.reason || body.error || "Candles could not be read.");
+        }
+        setData(body);
+        setState("ready");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setData({ status: "blocked", reason: error instanceof Error ? error.message : "Candles could not be read." });
+        setState("blocked");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [token, interval]);
+
+  const candles = useMemo(() => data?.candles ?? [], [data]);
+  const hasData = candles.length > 0;
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !hasData) return;
+    const chart = createChart(container, {
+      width: container.clientWidth,
+      height: 380,
+      layout: { background: { color: "transparent" }, textColor: "#8f96ad", fontSize: 11 },
+      grid: { vertLines: { color: "rgba(255,255,255,.04)" }, horzLines: { color: "rgba(255,255,255,.04)" } },
+      rightPriceScale: { borderColor: "rgba(255,255,255,.08)", minimumWidth: 84 },
+      timeScale: { borderColor: "rgba(255,255,255,.08)", timeVisible: true, secondsVisible: false },
+      crosshair: { mode: 0 },
+    });
+    chartRef.current = chart;
+
+    const priceSeries = style === "candles"
+      ? chart.addSeries(CandlestickSeries, {
+        upColor: "#64d9c5",
+        downColor: "#d879a8",
+        borderUpColor: "#64d9c5",
+        borderDownColor: "#d879a8",
+        wickUpColor: "#64d9c5",
+        wickDownColor: "#d879a8",
+        priceFormat: { type: "price", precision: 10, minMove: 0.0000000001 },
+      })
+      : chart.addSeries(LineSeries, {
+        color: "#64d9c5",
+        lineWidth: 2,
+        priceFormat: { type: "price", precision: 10, minMove: 0.0000000001 },
+      });
+    priceSeriesRef.current = priceSeries;
+
+    if (style === "candles") {
+      (priceSeries as ISeriesApi<"Candlestick">).setData(
+        candles.map((candle) => ({
+          time: candle.time as UTCTimestamp,
+          open: candle.open,
+          high: candle.high,
+          low: candle.low,
+          close: candle.close,
+        })),
+      );
+    } else {
+      (priceSeries as ISeriesApi<"Line">).setData(
+        candles.map((candle) => ({ time: candle.time as UTCTimestamp, value: candle.close })),
+      );
+    }
+
+    const volumeSeries = chart.addSeries(HistogramSeries, {
+      priceFormat: { type: "volume" },
+      priceScaleId: "",
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    volumeSeries.setData(candles.map((candle) => ({
+      time: candle.time as UTCTimestamp,
+      value: candle.volumeBase,
+      color: candle.close >= candle.open ? "rgba(100,217,197,.45)" : "rgba(216,121,168,.45)",
+    })));
+    volumeSeriesRef.current = volumeSeries;
+
+    // Trade markers: one point per trade whose block time is known.
+    const trades = data?.trades ?? [];
+    const markers = trades
+      .filter((trade) => trade.blockTimestamp)
+      .map((trade) => ({
+        time: Number(trade.blockTimestamp) as UTCTimestamp,
+        position: trade.isBuy ? "belowBar" : "aboveBar",
+        color: trade.isBuy ? "#64d9c5" : "#d879a8",
+        shape: trade.isBuy ? "arrowUp" : "arrowDown",
+        text: trade.isBuy ? "Buy" : "Sell",
+      }))
+      .sort((left, right) => Number(left.time) - Number(right.time));
+    createSeriesMarkers(priceSeries, markers as never);
+
+    chart.timeScale().fitContent();
+
+    const resize = () => chart.applyOptions({ width: container.clientWidth });
+    window.addEventListener("resize", resize);
+    return () => {
+      window.removeEventListener("resize", resize);
+      priceSeriesRef.current = null;
+      volumeSeriesRef.current = null;
+      chartRef.current = null;
+      chart.remove();
+    };
+  }, [candles, data, hasData, style]);
+
+  return <div className="candle-chart">
+    <div className="chart-toolbar">
+      <div>{INTERVALS.map((item) => <button key={item} className={interval === item ? "active" : ""} onClick={() => setIntervalValue(item)}>{item}</button>)}</div>
+      <div>{(["candles", "line"] as const).map((item) => <button key={item} className={style === item ? "active" : ""} onClick={() => setStyle(item)}>{item === "candles" ? "Candles" : "Line"}</button>)}</div>
+    </div>
+    {state === "loading" && <div className="chart-empty">Reading curve Swap logs from GIWA Sepolia…</div>}
+    {state === "blocked" && <div className="chart-empty"><b>Chart unavailable</b><p>{data?.reason}</p></div>}
+    {state === "ready" && !hasData && <div className="chart-empty">
+      <b>No trades yet</b>
+      <p>{data?.emptyReason ?? "This curve has no indexed trade, so there is no candle to draw."}</p>
+    </div>}
+    {state === "ready" && hasData && <div className="chart" ref={containerRef}/>}
+    {state === "ready" && <p className="panel-note chart-note">
+      {`${data?.tradeCount ?? 0} trade${(data?.tradeCount ?? 0) === 1 ? "" : "s"} in the scanned range (blocks ${data?.coveredFromBlock ?? "?"}–${data?.coveredToBlock ?? "?"}). Volume bars are ${data?.symbol ?? ""} amounts. Prices are ${quoteSymbol} per ${data?.symbol ?? "token"} from realized trades.`}
+      {data?.complete === false ? ` The scan stops at block ${data?.coveredToBlock ?? "?"}; newer trades are not shown yet.` : ""}
+      {data?.undatedTrades ? ` ${data.undatedTrades} trade(s) had no readable block timestamp.` : ""}
+    </p>}
+  </div>;
+}
