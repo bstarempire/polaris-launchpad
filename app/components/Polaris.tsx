@@ -114,6 +114,47 @@ export function walletErrorMessage(error: unknown, action: string) {
   }
 }
 
+const MENU_SECTIONS = [
+  {
+    id: "launchpad",
+    title: "Launchpad & Launches",
+    links: [
+      { href: "/launches", label: "Explore Launches" },
+      { href: "/terminal", label: "Token Terminal" },
+      { href: "/watchlist", label: "Watchlist" },
+    ],
+  },
+  {
+    id: "create",
+    title: "Create & Manage",
+    links: [
+      { href: "/create", label: "Create a Token" },
+      { href: "/creator", label: "Creator Dashboard" },
+      { href: "/revenue", label: "Creator Revenue" },
+    ],
+  },
+  {
+    id: "pro",
+    title: "Professional Tools",
+    links: [
+      { href: "/liquidity", label: "Liquidity Positions" },
+      { href: "/vesting", label: "Vesting & Releases" },
+      { href: "/rewards", label: "Rewards & Points" },
+      { href: "/portfolio", label: "Portfolio" },
+    ],
+  },
+  {
+    id: "learn",
+    title: "How It Works & Stats",
+    links: [
+      { href: "/get-started", label: "How It Works (Get Started)" },
+      { href: "/activity", label: "Platform Activity & Stats" },
+      { href: "/help", label: "Help & Guides" },
+      { href: "/settings", label: "Settings" },
+    ],
+  },
+] as const;
+
 const NAV_ITEMS = [
   ["/", "Discover"],
   ["/terminal", "Terminal"],
@@ -134,6 +175,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
   const [searchOpen,setSearchOpen]=useState(false);
   const [query,setQuery]=useState("");
   const [more,setMore]=useState(false);
+  const [openSection,setOpenSection]=useState<string>("");
   const [notice,setNotice]=useState("");
   const [provider,setProvider]=useState<InjectedProvider|null>(null);
   const [walletAddress,setWalletAddress]=useState("");
@@ -362,32 +404,6 @@ export function AppShell({children}:{children:React.ReactNode}) {
     return()=>window.removeEventListener("keydown",onKeyDown);
   },[searchOpen,walletOpen,more]);
 
-  const menuLinks=[
-    {group:"Discover",href:"/launches",label:"Launch index"},
-    {group:"Discover",href:"/watchlist",label:"Watchlist"},
-    {group:"Research",href:`/launch/91342/${TOKENS[0].address}`,label:"Sample token detail"},
-    {group:"Research",href:`/profile/91342/0x0000000000000000000000000000000000000913`,label:"Sample creator profile"},
-    {group:"Create",href:"/create",label:"Create a token"},
-    {group:"Create",href:`/create/result/91342/0x${"1".repeat(64)}`,label:"Creation result"},
-    {group:"Account",href:"/portfolio",label:"Portfolio"},
-    {group:"Account",href:"/activity",label:"Activity"},
-    {group:"Creator",href:"/creator",label:"My launches"},
-    {group:"Creator",href:`/creator/91342/${TOKENS[0].address}`,label:"Launch manager"},
-    {group:"Earnings",href:"/revenue",label:"Revenue"},
-    {group:"Earnings",href:"/vesting",label:"Token releases"},
-    {group:"Earnings",href:`/vesting/91342/0x0000000000000000000000000000000000000001`,label:"Release detail"},
-    {group:"Liquidity & earn",href:"/liquidity",label:"Liquidity"},
-    {group:"Liquidity & earn",href:`/liquidity/91342/concentrated/sample-position`,label:"Position detail"},
-    {group:"Liquidity & earn",href:"/earn",label:"Earn programs"},
-    {group:"Liquidity & earn",href:`/earn/vault/91342/0x0000000000000000000000000000000000000002`,label:"Program detail"},
-    {group:"Transactions",href:`/transactions/91342/0x${"2".repeat(64)}`,label:"Receipt recovery"},
-    {group:"Tools",href:"/settings",label:"Settings"},
-    {group:"Tools",href:"/get-started",label:"Get started"},
-    {group:"Tools",href:"/help",label:"Help"},
-    {group:"Tools",href:"/terms",label:"Service terms"},
-    {group:"Tools",href:"/privacy",label:"Privacy"},
-    {group:"Tools",href:"/operator",label:"Operator"},
-  ];
   const results=activeScenario==="live"?[]:TOKENS.filter(t=>`${t.name} ${t.symbol} ${t.address}`.toLowerCase().includes(query.toLowerCase()));
   const networkOk=chainId===91342;
 
@@ -413,9 +429,20 @@ export function AppShell({children}:{children:React.ReactNode}) {
     </header>
       {more && <div className="more-menu" id="more-menu" ref={moreMenuRef}>
         <button className="menu-primary" onClick={()=>{setMore(false);setSearchOpen(true)}}>Search tokens</button>
-        <Link className="menu-primary" href="/terminal" onClick={()=>setMore(false)}>Lifecycle terminal</Link>
-        <Link className="menu-primary" href="/rewards" onClick={()=>setMore(false)}>Points and rewards</Link>
-        {Array.from(new Set(menuLinks.map(item=>item.group))).map(group=><section className="more-menu-group" key={group}><b>{group}</b>{menuLinks.filter(item=>item.group===group).map(item=><Link key={item.href} href={item.href} onClick={()=>setMore(false)}>{item.label}</Link>)}</section>)}
+        <div className="menu-accordion">
+          {MENU_SECTIONS.map(section=>{
+            const open=openSection===section.id;
+            return <div className={`menu-section${open?" open":""}`} key={section.id}>
+              <button className="menu-section-head" aria-expanded={open} aria-controls={`menu-panel-${section.id}`} onClick={()=>setOpenSection(open?"":section.id)}>
+                <span>{section.title}</span>
+                <span className="menu-chevron" aria-hidden="true">⌄</span>
+              </button>
+              {open && <div className="menu-section-panel" id={`menu-panel-${section.id}`}>
+                {section.links.map(link=><Link key={link.href} href={link.href} onClick={()=>setMore(false)}>{link.label}</Link>)}
+              </div>}
+            </div>;
+          })}
+        </div>
       </div>}
       {walletOpen && walletAddress && <div className="wallet-menu" id="wallet-menu" ref={walletMenuRef} role="dialog" aria-label="Wallet" aria-modal="false">
         <div className="wallet-menu-head"><b>Wallet</b><button onClick={()=>setWalletOpen(false)} aria-label="Close wallet menu">×</button></div>

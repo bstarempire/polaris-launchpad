@@ -1524,3 +1524,72 @@ body {
 .live-launch-card .address code {
   overflow-wrap: anywhere;
 }
+
+/* Collapsible menu sections in the header menu drawer. */
+.more-menu .menu-accordion {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.more-menu .menu-section {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+
+.more-menu .menu-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-menu .menu-section-head:hover,
+.more-menu .menu-section-head:focus-visible {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.more-menu .menu-chevron {
+  color: #8f96ad;
+  font-size: 14px;
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+
+.more-menu .menu-section.open .menu-chevron {
+  transform: rotate(180deg);
+}
+
+.more-menu .menu-section-panel {
+  display: grid;
+  gap: 2px;
+  padding: 2px 8px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.more-menu .menu-section-panel a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #d4d7e3;
+  text-decoration: none;
+}
+
+.more-menu .menu-section-panel a:hover,
+.more-menu .menu-section-panel a:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
