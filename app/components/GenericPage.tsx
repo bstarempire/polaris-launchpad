@@ -5,7 +5,7 @@ import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { recoverMessageAddress } from "viem";
 import { AppShell, LIVE_MODE_STORAGE_KEY, Metric, TOKENS, TokenMark, Progress, WalletContext, WETH_ADDRESS, setStoredValue, useStoredValue } from "./Polaris";
 import DeploymentSetup from "./DeploymentSetup";
-import { resetCreateDraft, useCreateDraft, VESTING_OPTIONS } from "./CreateFlow";
+import { resetCreateDraft, SUPPLY_PRESETS, TOKEN_DECIMALS, useCreateDraft, VESTING_OPTIONS } from "./CreateFlow";
 import { artworkFileProblem, uploadArtwork, uploadMetadata } from "./upload";
 import { createGiwaPublicClient, GIWA_CHAIN_ID } from "../../lib/live/giwa";
 
@@ -139,9 +139,18 @@ function shortAddress(value:string){
  return value.length>14?`${value.slice(0,6)}…${value.slice(-4)}`:value;
 }
 
+function socialUrl(value:string,kind:"website"|"x"|"telegram"){
+  const clean=value.trim();
+  if(!clean)return "";
+  if(/^https?:\/\/\S+$/i.test(clean))return clean;
+  if(kind==="website")return `https://${clean}`;
+  const handle=clean.replace(/^@/,"");
+  return kind==="x"?`https://x.com/${handle}`:`https://t.me/${handle}`;
+}
+
 function Create() {
-  const [draft,updateDraft]=useCreateDraft();
-  const {step,name,symbol,description,metadataURI,artworkUrl,vestingDays}=draft;
+ const [draft,updateDraft]=useCreateDraft();
+ const {name,symbol,description,totalSupply,website,twitter,telegram,metadataURI,artworkUrl,vestingDays}=draft;
  const wallet=useContext(WalletContext);
  const [configStatus,setConfigStatus]=useState<{status:string;configId?:string;error?:string}|null>(null);
  const [busy,setBusy]=useState(false);
@@ -168,22 +177,28 @@ function Create() {
    const cleanSymbol=symbol.trim().toUpperCase();
    const cleanDescription=description.trim();
    if(cleanName.length<2)return "Enter a token name with at least 2 characters.";
-   if(cleanName.length>64)return "Keep the token name at 64 characters or fewer.";
+   if(cleanName.length>32)return "Keep the token name at 32 characters or fewer.";
    if(!/^[A-Z0-9]{3,10}$/.test(cleanSymbol))return "Use 3 to 10 letters or digits for the symbol.";
    if(cleanDescription.length>500)return "Keep the description at 500 characters or fewer.";
+   const supply=Number(totalSupply.replace(/[,\s]/g,""));
+   if(!Number.isFinite(supply)||supply<=0||!Number.isInteger(supply))return "Enter a whole total supply above zero.";
+   const socials=[website,twitter,telegram].map(value=>value.trim()).filter(Boolean);
+   if(socials.some(value=>/\s/.test(value)))return "Remove the spaces from the social links.";
+   if(socials.some(value=>value.length>300))return "Keep each social link at 300 characters or fewer.";
    const uri=metadataURI.trim();
    if(uri&&!/^(ipfs:\/\/|https:\/\/)/.test(uri))return "The metadata URI must start with ipfs:// or https://.";
    return "";
  }
 
- function goToStep(next:number){
-   if(next>step){
-     const problem=stepsProblem();
-     if(problem){setError(problem);updateDraft({step:1});return}
-   }
-   setError("");
-   updateDraft({step:next});
- }
+ const supplyValue=Number(totalSupply.replace(/[,\s]/g,""));
+ const supplyReadout=Number.isFinite(supplyValue)&&supplyValue>0?supplyValue.toLocaleString("en-US"):"—";
+ const networkSoon=!wallet.network.live;
+ const presetLabel=(value:string)=>{
+   const numeric=Number(value);
+   if(numeric>=1000000000)return `${numeric/1000000000}B`;
+   if(numeric>=1000000)return `${numeric/1000000}M`;
+   return String(numeric);
+ };
 
  async function chooseArtwork(file:File){
    setUploadError("");
@@ -220,6 +235,9 @@ function Create() {
      const cleanDescription=description.trim();
      let resolvedMetadataURI=metadataURI.trim();
      if(!resolvedMetadataURI){
+       const websiteUrl=socialUrl(website,"website");
+       const twitterUrl=socialUrl(twitter,"x");
+       const telegramUrl=socialUrl(telegram,"telegram");
        resolvedMetadataURI=await uploadMetadata({
          provider,
          address:wallet.address,
@@ -227,7 +245,13 @@ function Create() {
            name:cleanName,
            symbol:cleanSymbol,
            description:cleanDescription,
+           totalSupply:totalSupply.replace(/[,\s]/g,""),
+           decimals:TOKEN_DECIMALS,
+           vestingDays,
            ...(artworkUrl?{image:artworkUrl}:{}),
+           ...(websiteUrl?{website:websiteUrl}:{}),
+           ...(twitterUrl?{twitter:twitterUrl}:{}),
+           ...(telegramUrl?{telegram:telegramUrl}:{}),
          },
        });
        updateDraft({metadataURI:resolvedMetadataURI});
@@ -276,59 +300,89 @@ function Create() {
  }
 
  return <>
- <div className="create-layout">
-   <div className="create-form">
-     <div className="stepper">{["Details","Allocations","Review"].map((item,index)=><button className={step===index+1?"active":""} onClick={()=>goToStep(index+1)} key={item}><b>{index+1}</b>{item}</button>)}</div>
-     {step===1?<>
-       <label>Token name<input value={name} maxLength={64} onChange={event=>updateDraft({name:event.target.value})} placeholder="Aurora Fund"/></label>
+ <div className="studio-stack">
+   {networkSoon&&<div className="studio-notice" role="status"><b>{wallet.network.name} is coming soon</b><p>Live launches and trading run on GIWA Sepolia (chain 91342) only. This page sends a launch to the GIWA Sepolia V4 factory.</p></div>}
+   {created?<div className="studio-card">
+     <div className="create-success" role="status">
+       <span className="create-success-icon" aria-hidden="true">✓</span>
+       <div>
+         <b>Token created successfully</b>
+         <p>Your token is live on GIWA Sepolia.</p>
+         <p className="create-success-line"><span>Token</span><Link className="explorer-link" href={`/launch/91342/${created.token}`}>{shortAddress(created.token)}</Link></p>
+         <p className="create-success-line"><span>Receipt</span><code title={created.transactionHash}>{shortAddress(created.transactionHash)}</code><Link className="explorer-link" href={`https://sepolia-explorer.giwa.io/tx/${created.transactionHash}`} target="_blank" rel="noreferrer">Explorer ↗</Link></p>
+       </div>
+     </div>
+   </div>:<>
+   <section className="studio-card">
+     <div className="studio-card-head"><span className="studio-step">01</span><div><h3>Token Details</h3><p>Name, symbol and an optional image for your launch.</p></div></div>
+     <div className="studio-fields">
+       <label>Token name<input value={name} maxLength={32} onChange={event=>updateDraft({name:event.target.value})} placeholder="Aurora Fund"/><small>2 to 32 characters.</small></label>
        <label>Symbol<input value={symbol} maxLength={10} onChange={event=>updateDraft({symbol:event.target.value.toUpperCase()})} placeholder="AUR"/><small>3 to 10 letters or digits.</small></label>
-       <label>Description (optional)<textarea value={description} maxLength={500} onChange={event=>updateDraft({description:event.target.value})} placeholder="What the launch is for"/><small>{description.length}/500</small></label>
+       <label>Description<span className="studio-optional">Optional</span><textarea value={description} maxLength={500} onChange={event=>updateDraft({description:event.target.value})} placeholder="What the launch is for"/><small>{description.length}/500</small></label>
        {artworkUrl?<div className="artwork-preview">
          <img src={artworkUrl} alt="Uploaded launch artwork"/>
          <div><b>Image uploaded</b></div>
          <button type="button" className="secondary-button" onClick={()=>updateDraft({artworkUrl:"",artworkPublicId:""})} disabled={uploadBusy}>Remove</button>
-       </div>:<label className="uploader"><b>{uploadBusy?"Waiting for wallet and storage…":"Choose image (optional)"}</b><span>PNG or JPG · up to 10 MB · wallet approval required</span><input type="file" accept="image/png,image/jpeg" disabled={uploadBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void chooseArtwork(file)}}/></label>}
+       </div>:<label className="uploader"><b>{uploadBusy?"Waiting for wallet and storage…":"Choose image"}</b><span>PNG or JPG · up to 10 MB · wallet approval required</span><input type="file" accept="image/png,image/jpeg" disabled={uploadBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void chooseArtwork(file)}}/></label>}
        {uploadError&&<p className="form-error" role="alert">{uploadError}</p>}
        {!wallet.address&&<p className="form-hint">Only a connected wallet can upload files. The wallet signs the file hash before storage accepts it.</p>}
-       <div className="form-actions"><button onClick={()=>goToStep(2)}>Continue</button></div>
-     </>:step===2?<>
-       <label>Creator allocation %<input defaultValue="10" disabled/></label>
+     </div>
+   </section>
+   <section className="studio-card">
+     <div className="studio-card-head"><span className="studio-step">02</span><div><h3>Tokenomics &amp; Supply</h3><p>Set the total supply that the metadata records.</p></div></div>
+     <div className="studio-fields">
+       <label>Total supply<input value={totalSupply} inputMode="numeric" onChange={event=>updateDraft({totalSupply:event.target.value.replace(/[^0-9,]/g,"")})} placeholder="1000000000"/></label>
+       <div className="supply-presets">{SUPPLY_PRESETS.map(value=><button type="button" key={value} className={totalSupply.replace(/[,\s]/g,"")===value?"active":""} onClick={()=>updateDraft({totalSupply:value})}>{presetLabel(value)}</button>)}</div>
+       <div className="studio-readout"><span>Total supply</span><b>{supplyReadout}</b></div>
+       <div className="studio-readout"><span>Decimals</span><b>{TOKEN_DECIMALS}</b></div>
+       <p className="studio-note">Supply and decimals are stored in the token metadata. The verified V4 Config sets the on-chain supply, so this page cannot mint more later.</p>
+     </div>
+   </section>
+   <section className="studio-card">
+     <div className="studio-card-head"><span className="studio-step">03</span><div><h3>Social Links<span className="studio-optional">Optional</span></h3><p>These links go into the token metadata file.</p></div></div>
+     <div className="studio-fields">
+       <label>Website<input value={website} maxLength={300} onChange={event=>updateDraft({website:event.target.value})} placeholder="polaris.finance"/></label>
+       <label>X<input value={twitter} maxLength={300} onChange={event=>updateDraft({twitter:event.target.value})} placeholder="@polaris"/></label>
+       <label>Telegram<input value={telegram} maxLength={300} onChange={event=>updateDraft({telegram:event.target.value})} placeholder="@polaris"/></label>
+       <p className="studio-note">A bare handle becomes a full URL. Spaces are not allowed.</p>
+     </div>
+   </section>
+   <section className="studio-card">
+     <div className="studio-card-head"><span className="studio-step">04</span><div><h3>Launchpad &amp; Vesting</h3><p>Choose the vesting period and review the curve pool.</p></div></div>
+     <div className="studio-fields">
        <label>Vesting duration<select value={String(vestingDays)} onChange={event=>updateDraft({vestingDays:Number(event.target.value)})}>{VESTING_OPTIONS.map(days=><option key={days} value={days}>{days} days</option>)}</select><small>Sent with the launch request. The on-chain release schedule follows the verified Config.</small></label>
-       <div className="form-actions"><button onClick={()=>goToStep(1)}>Back</button><button onClick={()=>goToStep(3)}>Review</button></div>
-     </>:<div className="review-card">
-       <b>Review before you sign</b>
-       {created?<div className="create-success" role="status">
-         <span className="create-success-icon" aria-hidden="true">✓</span>
-         <div>
-           <b>Token created successfully</b>
-           <p>Your token is live on GIWA Sepolia.</p>
-           <p className="create-success-line"><span>Token</span><Link className="explorer-link" href={`/launch/91342/${created.token}`}>{shortAddress(created.token)}</Link></p>
-           <p className="create-success-line"><span>Receipt</span><code title={created.transactionHash}>{shortAddress(created.transactionHash)}</code><Link className="explorer-link" href={`https://sepolia-explorer.giwa.io/tx/${created.transactionHash}`} target="_blank" rel="noreferrer">Explorer ↗</Link></p>
-         </div>
-       </div>:<>
-       {artworkUrl&&<img className="review-artwork" src={artworkUrl} alt="Launch image"/>}
-       <dl className="review-rows">
-         <dt>Name</dt><dd>{name.trim()||"not set"}</dd>
-         <dt>Symbol</dt><dd>{symbol.trim().toUpperCase()||"no symbol"}</dd>
-         <dt>Description</dt><dd>{description.trim()||"not set"}</dd>
-         <dt>Image</dt><dd>{artworkUrl?"added":"not added"}</dd>
-         <dt>Vesting</dt><dd>{vestingDays} days</dd>
-         <dt>Creator</dt><dd>{wallet.address?<span title={wallet.address}>{shortAddress(wallet.address)}</span>:"Connect wallet"}</dd>
-       </dl>
-       {configStatus?.status!=="ready"&&<p role="status">{configStatus?.error||"An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}
-       <button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>
-       </>}
-       {error&&<p role="alert">{error}</p>}
-       <div className="form-actions"><button onClick={()=>goToStep(2)} disabled={busy}>Back</button></div>
-     </div>}
-     {error&&step!==3&&<p className="form-error" role="alert">{error}</p>}
+       <div className="studio-readout"><span>Curve pool</span><b>V4 bonding curve · WETH</b></div>
+       <div className="studio-readout"><span>Migration target</span><b>6.5 WETH</b></div>
+       <p className="studio-note">The launch uses the registered Standard Config on GIWA Sepolia. The curve price starts from the Config start point and rises as people buy.</p>
+     </div>
+   </section>
+   <section className="studio-card">
+     <div className="studio-card-head"><span className="studio-step">05</span><div><h3>Trust &amp; Safeguards</h3><p>Fixed by the verified on-chain Config. This page cannot change them.</p></div></div>
+     <div className="trust-grid">
+       <div className="trust-card"><span className="trust-icon" aria-hidden="true">◆</span><b>Fixed supply</b><p>No arbitrary minting. The supply is set at launch.</p><span className="trust-tag">Enforced</span></div>
+       <div className="trust-card"><span className="trust-icon" aria-hidden="true">◇</span><b>Verified bonding curve</b><p>Each quote comes from the on-chain V4 curve.</p><span className="trust-tag">On-chain</span></div>
+       <div className="trust-card"><span className="trust-icon" aria-hidden="true">◷</span><b>Transparent vesting</b><p>The release schedule follows the verified Config.</p><span className="trust-tag">Config</span></div>
+     </div>
+   </section>
+   <div className="review-card studio-card">
+     <b>Review before you sign</b>
+     {artworkUrl&&<img className="review-artwork" src={artworkUrl} alt="Launch image"/>}
+     <dl className="review-rows">
+       <dt>Name</dt><dd>{name.trim()||"not set"}</dd>
+       <dt>Symbol</dt><dd>{symbol.trim().toUpperCase()||"no symbol"}</dd>
+       <dt>Description</dt><dd>{description.trim()||"not set"}</dd>
+       <dt>Image</dt><dd>{artworkUrl?"added":"not added"}</dd>
+       <dt>Total supply</dt><dd>{supplyReadout} · {TOKEN_DECIMALS} decimals</dd>
+       <dt>Social links</dt><dd>{[website,twitter,telegram].map(value=>value.trim()).filter(Boolean).length||"none"}</dd>
+       <dt>Vesting</dt><dd>{vestingDays} days</dd>
+       <dt>Network</dt><dd>{wallet.network.name}{wallet.network.live?"":" · launches use GIWA Sepolia"}</dd>
+       <dt>Creator</dt><dd>{wallet.address?<span title={wallet.address}>{shortAddress(wallet.address)}</span>:"Connect wallet"}</dd>
+     </dl>
+     {configStatus?.status!=="ready"&&<p role="status">{configStatus?.error||"An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}
+     <button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>
+     {error&&<p role="alert">{error}</p>}
    </div>
-   <aside className="launch-preview">
-     {artworkUrl?<img className="preview-artwork" src={artworkUrl} alt="Launch image preview"/>:<TokenMark token={TOKENS[0]}/>}
-     <h2>{name.trim()||"Your launch"}</h2>
-     <span>{symbol.trim().toUpperCase()||"SYMBOL"}</span>
-     <p>{description.trim()||"Your description appears here."}</p>
-   </aside>
+   </>}
  </div>
  </>;
 }

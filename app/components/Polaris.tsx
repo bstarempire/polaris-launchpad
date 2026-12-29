@@ -14,13 +14,25 @@ export type InjectedProvider = {
   removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
 };
 
+export type PolarisNetwork = {
+  slug: string;
+  id: number;
+  name: string;
+  short: string;
+  color: string;
+  rpc: string;
+  explorer: string;
+  live: boolean;
+};
+
 export const WalletContext = createContext<{
   provider: InjectedProvider | null;
   address: string;
   chainId: number | null;
   ethBalance: string;
   wethBalance: string;
-}>({ provider: null, address: "", chainId: null, ethBalance: "", wethBalance: "" });
+  network: PolarisNetwork;
+}>({ provider: null, address: "", chainId: null, ethBalance: "", wethBalance: "", network: {} as PolarisNetwork });
 
 declare global {
   interface Window {
@@ -29,6 +41,32 @@ declare global {
 }
 
 const GIWA_EXPLORER = "https://sepolia-explorer.giwa.io";
+const NETWORK_STORAGE_KEY = "polaris-network-v1";
+
+function envText(value: string | undefined) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+// A network is live only when the build has its chain ID and RPC env values.
+const BASE_RPC = envText(process.env.NEXT_PUBLIC_BASE_RPC_URL);
+const BASE_EXPLORER = envText(process.env.NEXT_PUBLIC_BASE_EXPLORER_URL) || "https://basescan.org";
+const ETHEREUM_RPC = envText(process.env.NEXT_PUBLIC_ETHEREUM_RPC_URL);
+const ETHEREUM_EXPLORER = envText(process.env.NEXT_PUBLIC_ETHEREUM_EXPLORER_URL) || "https://etherscan.io";
+const ARBITRUM_RPC = envText(process.env.NEXT_PUBLIC_ARBITRUM_RPC_URL);
+const ARBITRUM_EXPLORER = envText(process.env.NEXT_PUBLIC_ARBITRUM_EXPLORER_URL) || "https://arbiscan.io";
+const GIWA_MAINNET_ID = Number.parseInt(envText(process.env.NEXT_PUBLIC_GIWA_MAINNET_CHAIN_ID), 10);
+const GIWA_MAINNET_RPC = envText(process.env.NEXT_PUBLIC_GIWA_MAINNET_RPC_URL);
+const GIWA_MAINNET_EXPLORER = envText(process.env.NEXT_PUBLIC_GIWA_MAINNET_EXPLORER_URL);
+
+export const NETWORKS: PolarisNetwork[] = [
+  { slug: "giwa-sepolia", id: 91342, name: "GIWA Sepolia", short: "GIWA", color: "#64e6d2", rpc: GIWA_RPC, explorer: GIWA_EXPLORER, live: true },
+  { slug: "base", id: 8453, name: "Base", short: "Base", color: "#68a0ff", rpc: BASE_RPC, explorer: BASE_EXPLORER, live: BASE_RPC.length > 0 },
+  { slug: "ethereum", id: 1, name: "Ethereum", short: "ETH", color: "#ad82ff", rpc: ETHEREUM_RPC, explorer: ETHEREUM_EXPLORER, live: ETHEREUM_RPC.length > 0 },
+  { slug: "arbitrum", id: 42161, name: "Arbitrum", short: "ARB", color: "#7de7aa", rpc: ARBITRUM_RPC, explorer: ARBITRUM_EXPLORER, live: ARBITRUM_RPC.length > 0 },
+  { slug: "giwa-mainnet", id: Number.isFinite(GIWA_MAINNET_ID) ? GIWA_MAINNET_ID : 0, name: "GIWA Mainnet", short: "GIWA", color: "#ec79cf", rpc: GIWA_MAINNET_RPC, explorer: GIWA_MAINNET_EXPLORER, live: GIWA_MAINNET_RPC.length > 0 && Number.isFinite(GIWA_MAINNET_ID) && GIWA_MAINNET_ID > 0 },
+];
+
+export const DEFAULT_NETWORK = NETWORKS[0];
 
 export const WETH_ADDRESS = giwaSepoliaPermissionless.contracts.tokens.wrappedNative as `0x${string}`;
 export const LIVE_MODE_STORAGE_KEY = "polaris-app-mode-v2";
@@ -184,6 +222,9 @@ export function AppShell({children}:{children:React.ReactNode}) {
   const [ethBalance,setEthBalance]=useState("");
   const [wethBalance,setWethBalance]=useState("");
   const [walletOpen,setWalletOpen]=useState(false);
+  const [networkOpen,setNetworkOpen]=useState(false);
+  const savedNetworkSlug=useStoredValue(NETWORK_STORAGE_KEY,DEFAULT_NETWORK.slug);
+  const activeNetwork=NETWORKS.find(net=>net.slug===savedNetworkSlug)??DEFAULT_NETWORK;
   const [walletBusy,setWalletBusy]=useState(false);
   const [switching,setSwitching]=useState(false);
   const providerRef=useRef<InjectedProvider|null>(null);
@@ -368,8 +409,56 @@ export function AppShell({children}:{children:React.ReactNode}) {
   const searchButtonRef=useRef<HTMLButtonElement>(null);
   const walletButtonRef=useRef<HTMLButtonElement>(null);
   const moreButtonRef=useRef<HTMLButtonElement>(null);
+  const networkButtonRef=useRef<HTMLButtonElement>(null);
   const walletMenuRef=useRef<HTMLDivElement>(null);
   const moreMenuRef=useRef<HTMLDivElement>(null);
+  const networkMenuRef=useRef<HTMLDivElement>(null);
+
+  // The selected network is a preference. A coming-soon choice keeps the
+  // balance reads on GIWA Sepolia and shows an honest notice on /create.
+  async function chooseNetwork(net:PolarisNetwork){
+    setNetworkOpen(false);
+    setStoredValue(NETWORK_STORAGE_KEY,net.slug);
+    if(!net.live){
+      setNotice(`${net.name} is coming soon. GIWA Sepolia is the only live network today.`);
+      return;
+    }
+    const selectedProvider=provider||providerRef.current;
+    if(!selectedProvider||!walletAddress){
+      setNotice(`${net.name} selected. Connect a wallet to switch the wallet network.`);
+      return;
+    }
+    if(chainRef.current===net.id){
+      setNotice(`${net.name} is already the wallet network.`);
+      return;
+    }
+    setSwitching(true);
+    try{
+      const chainHex=`0x${net.id.toString(16)}`;
+      try{
+        await selectedProvider.request({method:"wallet_switchEthereumChain",params:[{chainId:chainHex}]});
+      }catch(error){
+        if((error as {code?:number})?.code!==4902||!net.rpc)throw error;
+        await selectedProvider.request({method:"wallet_addEthereumChain",params:[{
+          chainId:chainHex,
+          chainName:net.name,
+          nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},
+          rpcUrls:[net.rpc],
+          blockExplorerUrls:net.explorer?[net.explorer]:[],
+        }]});
+      }
+      const next=Number.parseInt(await selectedProvider.request({method:"eth_chainId"}) as string,16);
+      if(next!==net.id)throw new Error(`The wallet did not switch to ${net.name}.`);
+      chainRef.current=next;
+      setChainId(next);
+      if(addressRef.current)await readBalances(selectedProvider,addressRef.current,next);
+      setNotice(`Network switched to ${net.name} (${net.id}).`);
+    }catch(error){
+      setNotice(walletErrorMessage(error,"Network switch"));
+    }finally{
+      setSwitching(false);
+    }
+  }
 
   // A status popup closes by itself after 4 seconds.
   useEffect(()=>{
@@ -378,31 +467,33 @@ export function AppShell({children}:{children:React.ReactNode}) {
     return()=>window.clearTimeout(timer);
   },[notice]);
 
-  // The wallet sheet and the menu close when the user taps outside them.
+  // The wallet sheet, network list and menu close when the user taps outside them.
   useEffect(()=>{
-    if(!walletOpen&&!more)return;
+    if(!walletOpen&&!more&&!networkOpen)return;
     function onOutside(event:PointerEvent){
       const target=event.target as Node|null;
       if(!target)return;
       if(walletOpen&&!walletMenuRef.current?.contains(target)&&!walletButtonRef.current?.contains(target))setWalletOpen(false);
       if(more&&!moreMenuRef.current?.contains(target)&&!moreButtonRef.current?.contains(target))setMore(false);
+      if(networkOpen&&!networkMenuRef.current?.contains(target)&&!networkButtonRef.current?.contains(target))setNetworkOpen(false);
     }
     document.addEventListener("pointerdown",onOutside);
     return()=>document.removeEventListener("pointerdown",onOutside);
-  },[walletOpen,more]);
+  },[walletOpen,more,networkOpen]);
 
   // Escape closes the open panel and puts focus back on its trigger.
   useEffect(()=>{
-    if(!searchOpen&&!walletOpen&&!more)return;
+    if(!searchOpen&&!walletOpen&&!more&&!networkOpen)return;
     function onKeyDown(event:KeyboardEvent){
       if(event.key!=="Escape")return;
       if(searchOpen){setSearchOpen(false);searchButtonRef.current?.focus();return}
+      if(networkOpen){setNetworkOpen(false);networkButtonRef.current?.focus();return}
       if(walletOpen){setWalletOpen(false);walletButtonRef.current?.focus();return}
       if(more){setMore(false);moreButtonRef.current?.focus()}
     }
     window.addEventListener("keydown",onKeyDown);
     return()=>window.removeEventListener("keydown",onKeyDown);
-  },[searchOpen,walletOpen,more]);
+  },[searchOpen,walletOpen,more,networkOpen]);
 
   const results=activeScenario==="live"?[]:TOKENS.filter(t=>`${t.name} ${t.symbol} ${t.address}`.toLowerCase().includes(query.toLowerCase()));
   const networkOk=chainId===91342;
@@ -417,7 +508,27 @@ export function AppShell({children}:{children:React.ReactNode}) {
       <div className="header-actions">
         <button ref={searchButtonRef} className="icon-button search-button" onClick={()=>{setSearchOpen(true);setMore(false)}} aria-label="Search tokens">⌕</button>
         <Link className="create-button" href="/create">Create</Link>
-        <span className={`header-network${networkOk||!walletAddress?"":" wrong"}`} title="This site reads GIWA Sepolia (chain 91342)"><i className="network-icon" aria-hidden="true"/><span className="network-full">GIWA Sepolia</span><span className="network-short">GIWA</span></span>
+        <div className="header-network-wrap">
+          <button ref={networkButtonRef} type="button" className={`header-network${networkOk||!walletAddress?"":" wrong"}${activeNetwork.live?"":" soon"}`} aria-expanded={networkOpen} aria-controls="network-menu" aria-haspopup="menu" aria-label={`Network: ${activeNetwork.name}. Change network`} title="Change network" onClick={()=>{setNetworkOpen(!networkOpen);setMore(false);setWalletOpen(false)}}>
+            <i className="network-icon" aria-hidden="true"/>
+            <span className="network-full">{activeNetwork.name}</span>
+            <span className="network-short">{activeNetwork.short}</span>
+            <span className="network-caret" aria-hidden="true">⌄</span>
+          </button>
+          {networkOpen && <div className="network-menu" id="network-menu" role="menu" aria-label="Select network" ref={networkMenuRef}>
+            <p className="network-menu-title">Select network</p>
+            {NETWORKS.map(net=>{
+              const selected=net.slug===activeNetwork.slug;
+              return <button key={net.slug} type="button" role="menuitemradio" aria-checked={selected} className={`network-option${selected?" selected":""}${net.live?"":" soon"}`} onClick={()=>void chooseNetwork(net)} disabled={switching&&selected}>
+                <i className="network-option-dot" style={{background:net.color}} aria-hidden="true"/>
+                <span className="network-option-text"><b>{net.name}</b><small>{net.id>0?`Chain ${net.id}`:"No chain ID"}</small></span>
+                <span className={`network-option-tag${net.live?" live":""}`}>{net.live?"Live":"Coming soon"}</span>
+                {selected&&<span className="network-option-check" aria-hidden="true">✓</span>}
+              </button>;
+            })}
+            <p className="network-menu-note">Only GIWA Sepolia runs live V4 launches and trading. A live network here needs its RPC value in the build settings.</p>
+          </div>}
+        </div>
         {walletAddress
           ?<button ref={walletButtonRef} className="wallet-button connected" onClick={()=>{setWalletOpen(!walletOpen);setMore(false)}} aria-expanded={walletOpen} aria-controls="wallet-menu" aria-label={`Wallet ${walletAddress}, ${networkOk?"GIWA Sepolia":"wrong network"}`}>
             <span className="wallet-dot" style={networkOk?undefined:{background:"#e6c978",boxShadow:"0 0 8px rgba(230,201,120,.8)"}} aria-hidden="true"/>
@@ -460,7 +571,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
         <button className="disconnect" onClick={disconnectWallet}>Disconnect</button>
         <small style={{display:"block",marginTop:"10px",color:"#8f96ad",fontSize:"11px",lineHeight:"1.5"}}>Disconnecting here does not revoke the wallet-site permission inside your wallet app.</small>
       </div>}
-    <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId,ethBalance,wethBalance}}>
+    <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId,ethBalance,wethBalance,network:activeNetwork}}>
       <main id="main" tabIndex={-1}>
         {children}
       </main>

@@ -116,6 +116,26 @@ export async function GET(request: Request) {
       && launch.status === "ACTIVE"
       && config.enabled
       && state.status === 1;
+    // Indexed swaps for this exact token and curve, oldest first, capped for payload size.
+    const recentTrades = launch.recentTrades
+      .filter((trade) => trade.tokenAddress.toLowerCase() === token.toLowerCase()
+        && trade.curveAddress.toLowerCase() === launch.curveAddress.toLowerCase())
+      .sort((a, b) => {
+        const byBlock = BigInt(a.blockNumber) - BigInt(b.blockNumber);
+        if (byBlock !== BigInt(0)) return byBlock > BigInt(0) ? 1 : -1;
+        return a.logIndex - b.logIndex;
+      })
+      .slice(-100)
+      .map((trade) => ({
+        isBuy: trade.isBuy,
+        baseAmount: trade.baseAmount,
+        quoteAmount: trade.quoteAmount,
+        feeAmount: trade.feeAmount,
+        blockNumber: trade.blockNumber,
+        transactionHash: trade.transactionHash,
+        logIndex: trade.logIndex,
+        traderAddress: trade.traderAddress,
+      }));
 
     return NextResponse.json({
       status: "ready",
@@ -159,6 +179,7 @@ export async function GET(request: Request) {
               ? "The launch Config is disabled on-chain; live trading is disabled."
               : `Curve status is ${curveStatusLabels[state.status] ?? "unknown"}; only active Trading curves are enabled.`,
       stateBlock: state.asOfBlock.toString(),
+      recentTrades,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown GIWA launch read error";
