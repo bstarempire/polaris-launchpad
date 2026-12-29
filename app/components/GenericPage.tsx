@@ -41,7 +41,7 @@ function GenericPageContent({title,subtitle,kind="default"}:{title:string,subtit
  /* Only Operator has real tab content; empty tabs are not rendered. */
  const tabs=kind==="operator"?["Overview","Launches","Configs / fees","Capabilities","Data health","Reconciliation","Branding","Storage","Graduation","Reports","Deployment"]:[];
  function selectTab(next:string){setTab(next);if(kind==="operator"){window.history.replaceState({}, "", `/operator?tab=${encodeURIComponent(next)}`);window.dispatchEvent(new Event(operatorTabChangeEvent))}}
- return <div className="page work-page"><div className="work-head"><div><span className="eyebrow">{kind==="operator"?"OPERATOR SETUP":liveMode?"LIVE · GIWA SEPOLIA":"DEMO · POLARIS"}</span><h1>{title}</h1><p>{subtitle}</p></div>{kind==="operator"&&<span className="role-badge">Preview is not authority</span>}</div>
+ return <div className="page work-page"><div className="work-head"><div>{kind==="operator"&&<span className="eyebrow">OPERATOR SETUP</span>}<h1>{title}</h1><p>{subtitle}</p></div>{kind==="operator"&&<span className="role-badge">Preview is not authority</span>}</div>
  {tabs.length>0&&<div className="work-tabs">{tabs.map(t=><button key={t} className={activeTab===t?"active":""} onClick={()=>selectTab(t)}>{t}</button>)}</div>}
  {kind==="rewards"?<Rewards/>:kind==="terminal"?(liveMode?<LiveTerminal/>:<Terminal/>):kind==="account"?(liveMode?<LiveAccount/>:<Account/>):kind==="creator"?(liveMode?<LiveCreator/>:<Creator/>):kind==="vest"?(liveMode?<LiveCapabilityState title="Token releases" message="No verified GIWA Sepolia release index is integrated yet. Preview schedules are hidden in Live mode."/>:<Vest/>):kind==="operator"?<Operator tab={activeTab} liveMode={liveMode}/>:kind==="create"?<Create/>:liveMode?<LiveCapabilityState title={title} message={`No verified GIWA Sepolia data source is integrated for ${title.toLowerCase()}. Preview records are hidden in Live mode.`}/>:<DefaultContent kind={kind}/>}
  </div>
@@ -227,10 +227,11 @@ function Create() {
        updateDraft({metadataURI:resolvedMetadataURI});
      }
 
+     // The default verified policy is sent silently. The page shows no policy step.
      const preparedResponse=await fetch("/api/live/create",{
        method:"POST",
        headers:{"Content-Type":"application/json"},
-       body:JSON.stringify({action:"prepare",address:wallet.address,name:cleanName,symbol:cleanSymbol,metadataURI:resolvedMetadataURI}),
+       body:JSON.stringify({action:"prepare",address:wallet.address,name:cleanName,symbol:cleanSymbol,metadataURI:resolvedMetadataURI,policy:{quoteToken:"WETH",quoteDecimals:18,target:"6.5 WETH",migration:"confirmed-on-chain"}}),
      });
      const prepared=await preparedResponse.json();
      if(!preparedResponse.ok||prepared.status!=="ready")throw new Error(prepared.error||"Could not prepare the live launch.");
@@ -271,45 +272,39 @@ function Create() {
  return <>
  <div className="create-layout">
    <div className="create-form">
-     <div className="stepper">{["Details","Policy","Allocations","Review"].map((item,index)=><button className={step===index+1?"active":""} onClick={()=>goToStep(index+1)} key={item}><b>{index+1}</b>{item}</button>)}</div>
+     <div className="stepper">{["Details","Allocations","Review"].map((item,index)=><button className={step===index+1?"active":""} onClick={()=>goToStep(index+1)} key={item}><b>{index+1}</b>{item}</button>)}</div>
      {step===1?<>
        <label>Token name<input value={name} maxLength={64} onChange={event=>updateDraft({name:event.target.value})} placeholder="Aurora Fund"/></label>
        <label>Symbol<input value={symbol} maxLength={10} onChange={event=>updateDraft({symbol:event.target.value.toUpperCase()})} placeholder="AUR"/><small>3 to 10 letters or digits.</small></label>
        <label>Description<textarea value={description} maxLength={500} onChange={event=>updateDraft({description:event.target.value})} placeholder="What the launch is for"/><small>{description.length}/500</small></label>
-       <label>Public token metadata URI<input value={metadataURI} onChange={event=>updateDraft({metadataURI:event.target.value})} placeholder="Optional · ipfs://… or https://…"/><small>Without a URI, Polaris stores metadata in Cloudinary after a wallet-approved upload.</small></label>
        {artworkUrl?<div className="artwork-preview">
          <img src={artworkUrl} alt="Uploaded launch artwork"/>
          <div><b>Artwork stored</b><small>{artworkPublicId||artworkUrl}</small><a href={artworkUrl} target="_blank" rel="noreferrer">Open file ↗</a></div>
          <button type="button" className="secondary-button" onClick={()=>updateDraft({artworkUrl:"",artworkPublicId:""})} disabled={uploadBusy}>Remove</button>
-       </div>:<label className="uploader"><b>{uploadBusy?"Waiting for wallet and storage…":"Choose artwork"}</b><span>PNG or JPG · up to 10 MB · wallet approval required</span><input type="file" accept="image/png,image/jpeg" disabled={uploadBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void chooseArtwork(file)}}/></label>}
+       </div>:<label className="uploader"><b>{uploadBusy?"Waiting for wallet and storage…":"Choose image"}</b><span>PNG or JPG · up to 10 MB · wallet approval required</span><input type="file" accept="image/png,image/jpeg" disabled={uploadBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void chooseArtwork(file)}}/></label>}
        {uploadError&&<p className="form-error" role="alert">{uploadError}</p>}
        {!wallet.address&&<p className="form-hint">Only a connected wallet can upload files. The wallet signs the file hash before storage accepts it.</p>}
        <div className="form-actions"><button onClick={()=>goToStep(2)}>Continue</button></div>
      </>:step===2?<>
-       <div className="policy-card"><b>Standard target — 6.5 WETH</b><span>Net curve quote reserve · selected Config is verified directly on-chain</span><div className="policy-grid"><span>Quote<b>WETH · 18 decimals</b></span><span>Migration<b>Confirmed on-chain step</b></span></div></div>
-       <div className="form-actions"><button onClick={()=>goToStep(1)}>Back</button><button onClick={()=>goToStep(3)}>Continue</button></div>
-     </>:step===3?<>
        <label>Creator allocation %<input defaultValue="10" disabled/></label>
        <label>Vesting duration<select disabled><option>Set by selected verified Config</option></select></label>
-       <div className="form-actions"><button onClick={()=>goToStep(2)}>Back</button><button onClick={()=>goToStep(4)}>Review</button></div>
+       <div className="form-actions"><button onClick={()=>goToStep(1)}>Back</button><button onClick={()=>goToStep(3)}>Review</button></div>
      </>:<div className="review-card">
        <b>Review before you sign</b>
-       {artworkUrl&&<img className="review-artwork" src={artworkUrl} alt="Launch artwork"/>}
-       <p>Token: {name.trim()||"not set"} ({symbol.trim().toUpperCase()||"no symbol"})<br/>Description: {description.trim()||"not set"}<br/>Artwork: {artworkUrl?"stored and verified":(wallet.address?"uploaded only with a wallet signature":"not uploaded")}<br/>Chain: GIWA Sepolia 91342<br/>Standard Config: {configStatus?.configId?`#${configStatus.configId}`:"not registered"}<br/>Quote: WETH · 18 decimals<br/>Target: 6.5 WETH net reserve<br/>Creator: {wallet.address||"Connect wallet"}<br/>Pool creation fee is shown by the wallet before confirmation.</p>
+       {artworkUrl&&<img className="review-artwork" src={artworkUrl} alt="Launch image"/>}
+       <p>Name: {name.trim()||"not set"}<br/>Symbol: {symbol.trim().toUpperCase()||"no symbol"}<br/>Description: {description.trim()||"not set"}<br/>Image: {artworkUrl?"added":"not added"}<br/>Creator: {wallet.address||"Connect wallet"}<br/>The wallet shows the pool creation fee before you confirm.</p>
        {configStatus?.status!=="ready"&&<p role="status">{configStatus?.error||"An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}
        {created?<p role="status">Launch confirmed: <Link href={`/launch/91342/${created.token}`}>{created.token}</Link><br/>Receipt: <Link href={`https://sepolia-explorer.giwa.io/tx/${created.transactionHash}`} target="_blank" rel="noreferrer">{created.transactionHash}</Link></p>:<button onClick={()=>void createOnChain()} disabled={busy||configStatus?.status!=="ready"||!wallet.address}>{busy?"Waiting for wallet and receipt…":"Approve in wallet"}</button>}
        {error&&<p role="alert">{error}</p>}
-       <div className="form-actions"><button onClick={()=>goToStep(3)} disabled={busy}>Back</button></div>
+       <div className="form-actions"><button onClick={()=>goToStep(2)} disabled={busy}>Back</button></div>
      </div>}
-     {error&&step!==4&&<p className="form-error" role="alert">{error}</p>}
+     {error&&step!==3&&<p className="form-error" role="alert">{error}</p>}
    </div>
    <aside className="launch-preview">
-     {artworkUrl?<img className="preview-artwork" src={artworkUrl} alt="Launch artwork preview"/>:<TokenMark token={TOKENS[0]}/>}
+     {artworkUrl?<img className="preview-artwork" src={artworkUrl} alt="Launch image preview"/>:<TokenMark token={TOKENS[0]}/>}
      <h2>{name.trim()||"Your launch"}</h2>
-     <span>{symbol.trim().toUpperCase()||"SYMBOL"} · New launch</span>
-     <Metric label="Graduation target" value="6.5 WETH"/>
-     <Metric label="Phase" value="Active curve"/>
-     <small>{configStatus?.status==="ready"?`LIVE · Config #${configStatus.configId}`:"Waiting for verified Config"}</small>
+     <span>{symbol.trim().toUpperCase()||"SYMBOL"}</span>
+     <p>{description.trim()||"Your description appears here."}</p>
    </aside>
  </div>
  </>;

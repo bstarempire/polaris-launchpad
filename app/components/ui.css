@@ -1472,3 +1472,54 @@ body {
 .home-footer-links a {
   color: #c6cadb;
 }
+
+/* Activity header and the clean footer X link. */
+.home-featured-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-featured-status h3 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+
+.home-footer-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  color: inherit;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.home-footer-x:hover,
+.home-footer-x:focus-visible {
+  border-color: rgba(99, 220, 202, 0.5);
+  color: #63dcca;
+}
+
+.live-launch-card h3 {
+  margin-bottom: 6px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.live-launch-card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.live-launch-card .address {
+  font-size: 12px;
+}
+
+.live-launch-card .address code {
+  overflow-wrap: anywhere;
+}

@@ -320,12 +320,34 @@ export function AppShell({children}:{children:React.ReactNode}) {
   }
 
   function disconnectWallet(){
-    clearWallet("Wallet disconnected from Polaris. The wallet may still keep its site permission; revoke it in the wallet app if you want.");
+    clearWallet("Wallet disconnected");
   }
 
   const searchButtonRef=useRef<HTMLButtonElement>(null);
   const walletButtonRef=useRef<HTMLButtonElement>(null);
   const moreButtonRef=useRef<HTMLButtonElement>(null);
+  const walletMenuRef=useRef<HTMLDivElement>(null);
+  const moreMenuRef=useRef<HTMLDivElement>(null);
+
+  // A status popup closes by itself after 4 seconds.
+  useEffect(()=>{
+    if(!notice)return;
+    const timer=window.setTimeout(()=>setNotice(""),4000);
+    return()=>window.clearTimeout(timer);
+  },[notice]);
+
+  // The wallet sheet and the menu close when the user taps outside them.
+  useEffect(()=>{
+    if(!walletOpen&&!more)return;
+    function onOutside(event:PointerEvent){
+      const target=event.target as Node|null;
+      if(!target)return;
+      if(walletOpen&&!walletMenuRef.current?.contains(target)&&!walletButtonRef.current?.contains(target))setWalletOpen(false);
+      if(more&&!moreMenuRef.current?.contains(target)&&!moreButtonRef.current?.contains(target))setMore(false);
+    }
+    document.addEventListener("pointerdown",onOutside);
+    return()=>document.removeEventListener("pointerdown",onOutside);
+  },[walletOpen,more]);
 
   // Escape closes the open panel and puts focus back on its trigger.
   useEffect(()=>{
@@ -389,13 +411,13 @@ export function AppShell({children}:{children:React.ReactNode}) {
         <button ref={moreButtonRef} className="more-button" onClick={()=>{setMore(!more);setWalletOpen(false)}} aria-expanded={more} aria-controls="more-menu">Menu</button>
       </div>
     </header>
-      {more && <div className="more-menu" id="more-menu">
+      {more && <div className="more-menu" id="more-menu" ref={moreMenuRef}>
         <button className="menu-primary" onClick={()=>{setMore(false);setSearchOpen(true)}}>Search tokens</button>
         <Link className="menu-primary" href="/terminal" onClick={()=>setMore(false)}>Lifecycle terminal</Link>
         <Link className="menu-primary" href="/rewards" onClick={()=>setMore(false)}>Points and rewards</Link>
         {Array.from(new Set(menuLinks.map(item=>item.group))).map(group=><section className="more-menu-group" key={group}><b>{group}</b>{menuLinks.filter(item=>item.group===group).map(item=><Link key={item.href} href={item.href} onClick={()=>setMore(false)}>{item.label}</Link>)}</section>)}
       </div>}
-      {walletOpen && walletAddress && <div className="wallet-menu" id="wallet-menu" role="dialog" aria-label="Wallet" aria-modal="false">
+      {walletOpen && walletAddress && <div className="wallet-menu" id="wallet-menu" ref={walletMenuRef} role="dialog" aria-label="Wallet" aria-modal="false">
         <div className="wallet-menu-head"><b>Wallet</b><button onClick={()=>setWalletOpen(false)} aria-label="Close wallet menu">×</button></div>
         <div style={{marginTop:"10px"}}><Address value={walletAddress} label="wallet address" explorerUrl={`${GIWA_EXPLORER}/address/${walletAddress}`}/></div>
         <div className="wallet-network" style={{marginTop:"12px"}}>

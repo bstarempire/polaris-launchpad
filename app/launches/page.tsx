@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell, Metric, Progress, TOKENS, TokenMark } from "../components/Polaris";
 import { LiveLaunchCard, TokenCard, type LiveLaunchRecord } from "../components/TokenCard";
-import { StatusBadge } from "../components/ui";
 
 type LiveLaunchResponse = {
   status: "ready" | "blocked";
@@ -218,23 +217,16 @@ function LaunchesContent() {
       ) : (
         <section className={`live-status ${liveState === "blocked" ? "blocked" : liveState === "ready" ? "ready" : ""}`}>
           <div className="live-status-head">
-            <b>Launch index</b>
-            <StatusBadge tone={liveState === "blocked" ? "blocked" : liveState === "ready" ? "ok" : "neutral"}>
-              {liveState === "blocked" ? "index unavailable" : liveState === "ready" ? "index ready" : "reading"}
-            </StatusBadge>
+            <h2>Activity</h2>
           </div>
           <p>
             {liveState === "loading"
-              ? "Reading indexed V4 launch records…"
+              ? "Reading launches…"
               : liveState === "blocked"
                 ? liveError
-                : `${liveItemsFiltered.length} indexed V4 launches match this view.`}
+                : `${liveItemsFiltered.length} launches match this view.`}
           </p>
           {executionNote && <small>{executionNote}</small>}
-          <small>
-            Chain head at last status read: {liveBlock ? `block ${liveBlock}` : "not available"} · The index supplies
-            no price, volume or holder data. Token details authenticate the curve before trade controls appear.
-          </small>
         </section>
       )}
 
@@ -423,12 +415,9 @@ function LaunchesContent() {
                     <tr>
                       <th>#</th>
                       <th>Token address</th>
-                      <th>Curve</th>
-                      <th>Creator</th>
-                      <th>Config</th>
-                      <th>Protocol</th>
-                      <th>Indexed status</th>
-                      <th>Created block</th>
+                      <th>Network</th>
+                      <th>Status</th>
+                      <th>Explorer</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -445,16 +434,17 @@ function LaunchesContent() {
                             </span>
                           </Link>
                         </td>
+                        <td>GIWA Sepolia</td>
+                        <td>{launch.status === "ACTIVE" ? "Active" : launch.status === "MIGRATION_READY" ? "Ready to migrate" : launch.status === "MIGRATED" ? "Migrated" : launch.status}</td>
                         <td>
-                          {launch.curveAddress.slice(0, 10)}…{launch.curveAddress.slice(-6)}
+                          <a
+                            href={`https://sepolia-explorer.giwa.io/address/${launch.address}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Explorer ↗
+                          </a>
                         </td>
-                        <td>
-                          {launch.creatorAddress.slice(0, 10)}…{launch.creatorAddress.slice(-6)}
-                        </td>
-                        <td>#{launch.configId}</td>
-                        <td>V{launch.protocolVersion}</td>
-                        <td>{launch.status}</td>
-                        <td>{launch.createdBlock}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -144,26 +144,22 @@ function HomeContent() {
   const featured = items.slice(0, 4);
   const demoFeatured = TOKENS.slice(0, 4);
 
-  const verifiedMetrics: { label: string; value: string; note?: string }[] = [
-    { label: "Network", value: "GIWA Sepolia" },
-    { label: "Chain ID", value: "91342" },
-  ];
-  if (isLive && state === "ready") {
-    verifiedMetrics.push({
-      label: "Indexed launches",
-      value: `${items.length}${nextCursor ? "+" : ""}`,
-      note: "V4 launch records from the index",
-    });
-  }
-  if (isLive && block) {
-    verifiedMetrics.push({ label: "Chain head", value: `#${block}`, note: "Last status read" });
-  }
+  // Only counts we can read from real launch records. No estimate is invented.
+  const openLaunches = items.filter(
+    (launch) => launch.status === "ACTIVE" || launch.status === "MIGRATION_READY",
+  ).length;
+  const verifiedMetrics: { label: string; value: string; note?: string }[] =
+    state === "ready"
+      ? [
+          { label: "Total launches", value: `${items.length}${nextCursor ? "+" : ""}` },
+          { label: "Open launches", value: String(openLaunches) },
+        ]
+      : [];
 
   return (
     <div className="page home-page">
       <section className="home-hero" aria-labelledby="home-hero-title">
         <div className="home-hero-copy">
-          <span className="eyebrow">GIWA SEPOLIA · CHAIN 91342</span>
           <h1 id="home-hero-title">
             Everything You Need to <em>Launch Your Next Big Idea.</em>
           </h1>
@@ -239,16 +235,7 @@ function HomeContent() {
         {isLive ? (
           <div className="home-featured-panel">
             <div className="home-featured-status">
-              <StatusBadge tone={state === "blocked" ? "blocked" : state === "ready" ? "ok" : "neutral"}>
-                {state === "blocked" ? "index unavailable" : state === "ready" ? "index ready" : "reading"}
-              </StatusBadge>
-              <small>
-                {state === "loading"
-                  ? "Reading indexed V4 launch records…"
-                  : state === "blocked"
-                    ? error
-                    : "The index supplies no price, volume or holder data. Token details authenticate the curve."}
-              </small>
+              <h3>Activity</h3>
             </div>
             {state === "loading" ? (
               <div className="empty-state">
@@ -322,23 +309,22 @@ function HomeContent() {
       <section className="home-section" aria-labelledby="home-stats-title">
         <div className="home-section-head">
           <span className="eyebrow">PLATFORM STATISTICS</span>
-          <h2 id="home-stats-title">Verified numbers only</h2>
+          <h2 id="home-stats-title">Platform activity</h2>
         </div>
-        <div className="home-stats">
-          {verifiedMetrics.map((metric) => (
-            <div className="metric" key={metric.label}>
-              <span>{metric.label}</span>
-              <b>{metric.value}</b>
-              {metric.note && <small>{metric.note}</small>}
-            </div>
-          ))}
-        </div>
+        {verifiedMetrics.length > 0 && (
+          <div className="home-stats">
+            {verifiedMetrics.map((metric) => (
+              <div className="metric" key={metric.label}>
+                <span>{metric.label}</span>
+                <b>{metric.value}</b>
+              </div>
+            ))}
+          </div>
+        )}
         <p className="home-stats-note">
-          {isLive
-            ? state === "ready"
-              ? "Counts come from the live launch index. Metrics the index does not supply are hidden."
-              : "The live index is not ready. Unavailable metrics are hidden, not estimated."
-            : "Demo mode is on. Launch counts, prices and volume are not shown as platform statistics."}
+          {state === "ready"
+            ? "These counts come from real launch records."
+            : "Activity counts appear when the launch data loads."}
         </p>
       </section>
 
@@ -346,7 +332,6 @@ function HomeContent() {
         <div className="home-footer-brand">
           <b>Polaris Pad</b>
           <small>Launches rise from the dark.</small>
-          <small>GIWA Sepolia · chain 91342</small>
         </div>
         <nav className="home-footer-links" aria-label="Footer">
           <div>
@@ -370,8 +355,15 @@ function HomeContent() {
           </div>
           <div>
             <b>Community</b>
-            <a href="https://x.com/Polaris_Pad" target="_blank" rel="noreferrer noopener">
-              Follow @Polaris_Pad on X
+            <a
+              className="home-footer-x"
+              href="https://x.com"
+              target="_blank"
+              rel="noreferrer noopener"
+              aria-label="Polaris on X"
+              title="Polaris on X"
+            >
+              𝕏
             </a>
           </div>
         </nav>

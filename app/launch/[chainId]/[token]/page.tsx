@@ -174,7 +174,7 @@ function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
         <TokenMark token={token}/>
         <div>
           <h1>{token.name} <span>{token.symbol}</span></h1>
-          <span className="identity-meta">GIWA Sepolia · 91342 · {token.address.slice(0,10)}…</span>
+          <span className="identity-meta">GIWA Sepolia · {token.address.slice(0,10)}…</span>
         </div>
       </div>
       <div className="detail-stats">
@@ -523,7 +523,7 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
               <AddressControl value={launch.token.address} explorerUrl={`${explorer}/address/${launch.token.address}`} label="token contract" compact />
               <StatusBadge tone={launch.tradeCandidate?"ok":"warn"}>{launch.curveStatusLabel}</StatusBadge>
             </div>
-            <p className="detail-meta">LIVE · GIWA Sepolia · chain 91342 · block {launch.stateBlock}{readAt?` · read ${readAt}`:""} · {launch.tradeCandidate?"trading enabled":"trading disabled"}</p>
+            <p className="detail-meta">GIWA Sepolia · block {launch.stateBlock}{readAt?` · read ${readAt}`:""} · {launch.tradeCandidate?"trading enabled":"trading disabled"}</p>
           </div>
         </div>
         <div className="detail-stats">
