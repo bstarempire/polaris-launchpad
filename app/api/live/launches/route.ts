@@ -1,8 +1,10 @@
 import { AmmoraDataApiClient } from "@ammora-protocol/sdk";
 import { NextResponse } from "next/server";
 import { GIWA_CHAIN_ID, GIWA_DATA_API } from "../../../../lib/live/giwa";
+import { prisma } from "../../../../lib/db/prisma";
 import { isAddress } from "viem";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // Keep the function short. A slow upstream must not use the whole budget.
 export const maxDuration = 15;
@@ -39,6 +41,8 @@ type ReadyBody = {
   executionNote: string;
   cachedAt?: string;
   stale?: boolean;
+  /** True when the index was down and these rows come from the database. */
+  databaseFallback?: boolean;
 };
 
 const pages = new Map<string, { body: ReadyBody; storedAt: number }>();
@@ -86,6 +90,55 @@ async function readIndex(cursorText: string | null): Promise<ReadyBody> {
   };
 }
 
+type JournalReceipt = {
+  blockNumber?: string;
+  token?: string;
+  curve?: string;
+  creator?: string;
+  configId?: string;
+  protocolVersion?: number;
+};
+
+/**
+ * Read confirmed launches that /api/live/create saved in Postgres.
+ * The journal holds the receipt of each launch, so every field here is real.
+ */
+async function readDatabaseLaunches(): Promise<Item[]> {
+  if (!process.env.DATABASE_URL?.trim()) return [];
+  const rows = await prisma.transactionJournal.findMany({
+    where: { chainId: GIWA_CHAIN_ID, action: "create-launch", status: "confirmed" },
+    orderBy: { submittedAt: "desc" },
+    take: 60,
+    select: { receipt: true },
+  });
+  const items: Item[] = [];
+  for (const row of rows) {
+    const receipt = (row.receipt ?? null) as JournalReceipt | null;
+    if (!receipt) continue;
+    const { token, curve, creator, configId } = receipt;
+    if (
+      !token || !isAddress(token, { strict: false })
+      || !curve || !isAddress(curve, { strict: false })
+      || !creator || !isAddress(creator, { strict: false })
+      || !configId || !/^\d+$/.test(configId)
+    ) {
+      continue;
+    }
+    items.push({
+      address: token,
+      curveAddress: curve,
+      creatorAddress: creator,
+      configId,
+      protocolVersion: receipt.protocolVersion ?? 4,
+      status: "CONFIRMED",
+      createdBlock: receipt.blockNumber ?? "",
+      chainId: String(GIWA_CHAIN_ID),
+      blacklisted: false,
+    });
+  }
+  return items;
+}
+
 function remember(key: string, body: ReadyBody) {
   if (pages.size >= MAX_CACHED_PAGES) pages.clear();
   pages.set(key, { body, storedAt: Date.now() });
@@ -121,6 +174,32 @@ export async function GET(request: Request) {
       upstream: GIWA_DATA_API,
       timeoutMs: UPSTREAM_TIMEOUT_MS,
     });
+
+    // The index is down. Show the launches this app saved in Postgres instead.
+    if (!cursorText) {
+      try {
+        const databaseItems = await readDatabaseLaunches();
+        if (databaseItems.length > 0) {
+          const body: ReadyBody = {
+            status: "ready",
+            mode: "LIVE",
+            chainId: GIWA_CHAIN_ID,
+            source: "Polaris database (launch journal)",
+            items: databaseItems,
+            nextCursor: null,
+            executionNote: "The launch index did not answer. These are the confirmed launches saved by Polaris, read from the database. Index-only fields may be missing.",
+            databaseFallback: true,
+          };
+          return NextResponse.json(body, {
+            headers: { "Cache-Control": "no-store", "X-Polaris-Source": "database" },
+          });
+        }
+      } catch (databaseError) {
+        console.error("Launch database fallback read failed", {
+          errorName: databaseError instanceof Error ? databaseError.name : "UnknownError",
+        });
+      }
+    }
 
     // A quiet upstream must not blank the page while a real page is still recent.
     if (cached && age < STALE_MS) {

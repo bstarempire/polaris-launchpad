@@ -57,8 +57,6 @@ export const TOKENS = [
 
 export type Token = (typeof TOKENS)[number];
 
-const SCENARIOS = ["live", "visitor", "holder", "creator", "recipient", "operator"] as const;
-
 const localStorageChangeEvent = "polaris-local-storage-change";
 
 function subscribeToStoredValue(key: string, onChange: () => void) {
@@ -131,7 +129,8 @@ function isActiveRoute(pathname: string, href: string) {
 export function AppShell({children}:{children:React.ReactNode}) {
   const pathname=usePathname();
   const savedScenario=useStoredValue(LIVE_MODE_STORAGE_KEY,"live");
-  const scenario=SCENARIOS.includes(savedScenario as typeof SCENARIOS[number])?savedScenario:"live";
+  // Preview scenarios are retired. The app always reads live on-chain data.
+  const scenario="live";
   const [searchOpen,setSearchOpen]=useState(false);
   const [query,setQuery]=useState("");
   const [more,setMore]=useState(false);
@@ -139,7 +138,6 @@ export function AppShell({children}:{children:React.ReactNode}) {
   const [provider,setProvider]=useState<InjectedProvider|null>(null);
   const [walletAddress,setWalletAddress]=useState("");
   const activeScenario=walletAddress?"live":scenario;
-  const liveMode=activeScenario==="live";
   const [chainId,setChainId]=useState<number|null>(null);
   const [ethBalance,setEthBalance]=useState("");
   const [wethBalance,setWethBalance]=useState("");
@@ -151,9 +149,10 @@ export function AppShell({children}:{children:React.ReactNode}) {
   const chainRef=useRef<number|null>(null);
   const detachRef=useRef<(()=>void)|null>(null);
 
+  // An old stored preview value must not keep a visitor on sample data.
   useEffect(()=>{
-    if(walletAddress&&scenario!=="live")setStoredValue(LIVE_MODE_STORAGE_KEY,"live");
-  },[scenario,walletAddress]);
+    if(savedScenario!=="live")setStoredValue(LIVE_MODE_STORAGE_KEY,"live");
+  },[savedScenario]);
 
   useEffect(()=>{
     const onProvider=(event:Event)=>{
@@ -239,11 +238,6 @@ export function AppShell({children}:{children:React.ReactNode}) {
       selected.removeListener?.("chainChanged",onChain);
       selected.removeListener?.("disconnect",onDisconnect);
     };
-  }
-
-  function changeScenario(v:string){
-    if(walletAddress&&v!=="live")return;
-    if(SCENARIOS.includes(v as typeof SCENARIOS[number]))setStoredValue(LIVE_MODE_STORAGE_KEY,v);
   }
 
   async function readBalances(selectedProvider:InjectedProvider,address:string,currentChain:number){
@@ -383,6 +377,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
         {NAV_ITEMS.map(([href,label])=><Link key={href} className={isActiveRoute(pathname,href)?"active":""} href={href} aria-current={isActiveRoute(pathname,href)?"page":undefined}>{label}</Link>)}
       </nav>
       <div className="header-actions">
+        <span className="header-network" title="This site reads GIWA Sepolia (chain 91342)">GIWA Sepolia</span>
         <button ref={searchButtonRef} className="icon-button search-button" onClick={()=>{setSearchOpen(true);setMore(false)}} aria-label="Search tokens">⌕</button>
         <Link className="create-button" href="/create">Create</Link>
         {walletAddress
@@ -416,19 +411,6 @@ export function AppShell({children}:{children:React.ReactNode}) {
         <button className="disconnect" onClick={disconnectWallet}>Disconnect</button>
         <small style={{display:"block",marginTop:"10px",color:"#8f96ad",fontSize:"11px",lineHeight:"1.5"}}>Disconnecting here does not revoke the wallet-site permission inside your wallet app.</small>
       </div>}
-    <div className="modebar">
-      <div className="mode-status">
-        <StatusBadge tone={liveMode?"live":"demo"}>{liveMode?"LIVE":"DEMO"}</StatusBadge>
-        <b>GIWA Sepolia</b>
-        <small>{liveMode?"91342 · on-chain reads":scenario==="live"?"91342":"91342 · sample data"}</small>
-      </div>
-      <label>Preview scenario
-        <select value={activeScenario} onChange={e=>changeScenario(e.target.value)} aria-label="Preview scenario">
-          <option value="live">Live (on-chain)</option>
-          {!walletAddress&&<><option value="visitor">Visitor</option><option value="holder">Holder</option><option value="creator">Creator</option><option value="recipient">Release recipient</option><option value="operator">Operator</option></>}
-        </select>
-      </label>
-    </div>
     <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId,ethBalance,wethBalance}}>
       <main id="main" tabIndex={-1}>
         {children}

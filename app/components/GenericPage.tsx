@@ -542,7 +542,7 @@ function GraduationSetup({graduation,selectGraduation}:{graduation:string,select
 
  return <div className="setup-panel">
    <h3>Graduation policy</h3>
-   <p>The Preview scenario selector is only for fictional screens; it neither grants nor blocks this wallet review.</p>
+   <p>This wallet review reads GIWA Sepolia only. It neither grants nor blocks wallet authority.</p>
    <div className="policy-card"><b>Standard target — 6.5 WETH</b><span>Read directly from the GIWA registry; prefer the receipt-matched Config or enabled Config 7 fallback.</span><span>SDK quote token: {WETH_ADDRESS}</span></div>
    <label>Policy choice<select value={graduation} onChange={e=>selectGraduation(e.target.value)}><option value="proposal">Recommended proposal · review required</option><option value="existing">Review an existing verified Config</option></select></label>
    <div className="live-tools"><span>{wallet.address?`Connected: ${wallet.address}`:"Connect your wallet to review"}</span><b>{wallet.chainId===91342?"GIWA Sepolia · 91342":wallet.chainId?`Wrong network · ${wallet.chainId}`:"Network not verified"}</b></div>

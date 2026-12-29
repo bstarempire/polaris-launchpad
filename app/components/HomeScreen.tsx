@@ -1,14 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useContext, useEffect, useState } from "react";
-import {
-  AppShell,
-  LIVE_MODE_STORAGE_KEY,
-  TOKENS,
-  WalletContext,
-  useStoredValue,
-} from "./Polaris";
+import { useEffect, useState } from "react";
+import { AppShell, TOKENS } from "./Polaris";
 import { LiveLaunchCard, TokenCard, type LiveLaunchRecord } from "./TokenCard";
 import { StatusBadge } from "./ui";
 
@@ -92,9 +86,8 @@ export default function HomeScreen() {
 }
 
 function HomeContent() {
-  const wallet = useContext(WalletContext);
-  const mode = useStoredValue(LIVE_MODE_STORAGE_KEY, "live");
-  const isLive = Boolean(wallet.address) || mode === "live";
+  // The homepage always reads live on-chain data. Sample cards are never shown.
+  const isLive: boolean = true;
 
   const [items, setItems] = useState<LiveLaunchRecord[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -168,26 +161,6 @@ function HomeContent() {
 
   return (
     <div className="page home-page">
-      <section className="home-section home-quick" aria-labelledby="home-quick-title">
-        <div className="home-section-head">
-          <span className="eyebrow">QUICK ACCESS</span>
-          <h2 id="home-quick-title">Jump into a tool</h2>
-        </div>
-        <div className="home-tools">
-          {QUICK_TOOLS.map((tool) => (
-            <Link className="home-tool" href={tool.href} key={tool.href}>
-              <span className="home-tool-glyph" aria-hidden="true">
-                {tool.glyph}
-              </span>
-              <span>
-                <b>{tool.label}</b>
-                <small>{tool.note}</small>
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
       <section className="home-hero" aria-labelledby="home-hero-title">
         <div className="home-hero-copy">
           <span className="eyebrow">GIWA SEPOLIA · CHAIN 91342</span>
@@ -213,6 +186,26 @@ function HomeContent() {
           <span className="home-chip chip-two">Discover</span>
           <span className="home-chip chip-three">Launch</span>
           <span className="home-chip chip-four">Grow</span>
+        </div>
+      </section>
+
+      <section className="home-section home-quick" aria-labelledby="home-quick-title">
+        <div className="home-section-head">
+          <span className="eyebrow">QUICK ACCESS</span>
+          <h2 id="home-quick-title">Jump into a tool</h2>
+        </div>
+        <div className="home-tools">
+          {QUICK_TOOLS.map((tool) => (
+            <Link className="home-tool" href={tool.href} key={tool.href}>
+              <span className="home-tool-glyph" aria-hidden="true">
+                {tool.glyph}
+              </span>
+              <span className="home-tool-text">
+                <b>{tool.label}</b>
+                <small>{tool.note}</small>
+              </span>
+            </Link>
+          ))}
         </div>
       </section>
 
@@ -375,10 +368,13 @@ function HomeContent() {
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
           </div>
+          <div>
+            <b>Community</b>
+            <a href="https://x.com/Polaris_Pad" target="_blank" rel="noreferrer noopener">
+              Follow @Polaris_Pad on X
+            </a>
+          </div>
         </nav>
-        <small className="home-footer-note">
-          No social links are configured for this deployment. Only links to pages that exist are listed here.
-        </small>
       </footer>
     </div>
   );

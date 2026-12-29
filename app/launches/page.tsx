@@ -1,18 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useContext, useEffect, useMemo, useState } from "react";
-import {
-  AppShell,
-  LIVE_MODE_STORAGE_KEY,
-  Metric,
-  Progress,
-  TOKENS,
-  TokenMark,
-  WalletContext,
-  setStoredValue,
-  useStoredValue,
-} from "../components/Polaris";
+import { useEffect, useMemo, useState } from "react";
+import { AppShell, Metric, Progress, TOKENS, TokenMark } from "../components/Polaris";
 import { LiveLaunchCard, TokenCard, type LiveLaunchRecord } from "../components/TokenCard";
 import { StatusBadge } from "../components/ui";
 
@@ -57,10 +47,8 @@ export default function LaunchesPage() {
 }
 
 function LaunchesContent() {
-  const wallet = useContext(WalletContext);
-  const selectedMode = useStoredValue(LIVE_MODE_STORAGE_KEY, "live");
-  const isLive = Boolean(wallet.address) || selectedMode === "live";
-  const source = isLive ? "LIVE" : "DEMO";
+  // The launch index always reads live on-chain data. Preview modes are gone.
+  const source = "LIVE" as "LIVE" | "DEMO";
 
   const [tab, setTab] = useState<(typeof DEMO_TABS)[number]>("New");
   const [sort, setSort] = useState<(typeof SORTS)[number]>("Newest");
@@ -176,17 +164,6 @@ function LaunchesContent() {
     return () => controller.abort();
   }, [source, reloadKey]);
 
-  function chooseSource(next: "DEMO" | "LIVE") {
-    if (wallet.address && next === "DEMO") return;
-    setStoredValue(LIVE_MODE_STORAGE_KEY, next === "LIVE" ? "live" : "visitor");
-    if (next === "LIVE") {
-      setLiveItems([]);
-      setNextCursor(null);
-      setRequestedCursor(null);
-      setLiveState("loading");
-    }
-  }
-
   function retryLive() {
     setLiveItems([]);
     setRequestedCursor(null);
@@ -207,22 +184,6 @@ function LaunchesContent() {
 
   return (
     <div className="page discover-page">
-      <div className="live-tools">
-        <span>Data source</span>
-        <button className={source === "DEMO" ? "active-view" : ""} onClick={() => chooseSource("DEMO")} disabled={Boolean(wallet.address)}>
-          DEMO samples
-        </button>
-        <button className={source === "LIVE" ? "active-view" : ""} onClick={() => chooseSource("LIVE")}>
-          LIVE GIWA Sepolia
-        </button>
-        {source === "LIVE" && <button onClick={retryLive}>Refresh live index</button>}
-        <span>
-          {source === "DEMO"
-            ? "Illustrative sample records; not on-chain launches."
-            : "Live mode never falls back to sample records."}
-        </span>
-      </div>
-
       {source === "DEMO" ? (
         <>
           <section className="featured">
@@ -257,7 +218,7 @@ function LaunchesContent() {
       ) : (
         <section className={`live-status ${liveState === "blocked" ? "blocked" : liveState === "ready" ? "ready" : ""}`}>
           <div className="live-status-head">
-            <b>LIVE GIWA Sepolia · chain 91342</b>
+            <b>Launch index</b>
             <StatusBadge tone={liveState === "blocked" ? "blocked" : liveState === "ready" ? "ok" : "neutral"}>
               {liveState === "blocked" ? "index unavailable" : liveState === "ready" ? "index ready" : "reading"}
             </StatusBadge>
@@ -379,7 +340,6 @@ function LaunchesContent() {
             <p>No demo records are shown. The chain head and index read are retried on request only.</p>
             <div className="empty-actions">
               <button onClick={retryLive}>Retry live index</button>
-              {!wallet.address && <button onClick={() => chooseSource("DEMO")}>View demo samples</button>}
             </div>
           </div>
         ) : source === "LIVE" && liveItemsFiltered.length === 0 ? (
