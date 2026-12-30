@@ -93,7 +93,7 @@ export async function GET(request: Request) {
       chainId: GIWA_CHAIN_ID,
       token,
       curveAddress: resolved.curve,
-      side: sideText,
+      side: sideText as "buy" | "sell",
       baseForQuote,
       venue: state.venue,
       tradeable: state.tradeable,

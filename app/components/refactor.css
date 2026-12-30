@@ -362,6 +362,39 @@
   cursor: pointer;
 }
 
+.trade-balance-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+  color: #9aa6c2;
+}
+.trade-balance-note b {
+  color: #e9eefc;
+  font-variant-numeric: tabular-nums;
+}
+.trade-balance-note p {
+  flex: 1 0 100%;
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a9b4cd;
+}
+.trade-balance-note.zero {
+  border-color: rgba(255, 190, 92, 0.35);
+  background: rgba(255, 190, 92, 0.06);
+}
+.trade-balance-note.zero b {
+  color: #ffce7a;
+}
+
 .quick-amounts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

@@ -122,6 +122,7 @@ type QuoteResponse = {
   inputDecimals?: number;
   outputDecimals?: number;
   inputBalanceText?: string;
+  side?: "buy" | "sell";
   hasAccount?: boolean;
   emptyAmount?: boolean;
   blockedReason?: string;
@@ -314,6 +315,8 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
   const [quoteState, setQuoteState] = useState<"idle" | "loading" | "ready" | "blocked">("idle");
   const [quoteError, setQuoteError] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
+  // Only trust a quote for the side that is selected now. A quote for the other side shows the wrong balance.
+  const currentQuote = quote && quote.side === side.toLowerCase() ? quote : null;
 
   // Save this token so the Trade picker can show it under Recent.
   useEffect(() => {
@@ -390,7 +393,7 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
   }, [launch, tokenAddress, side, amount, slippageBps, wallet.address, reloadKey]);
 
   function usePercent(percent: number) {
-    const balanceText = quote?.inputBalanceText;
+    const balanceText = currentQuote?.inputBalanceText;
     if (!balanceText) {
       setMessageTone("error");
       setMessage("Connect a wallet on GIWA Sepolia to read your balance.");
@@ -402,7 +405,7 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
       setMessage(`The wallet holds no ${side === "Buy" ? launch?.quoteToken.symbol ?? "input" : launch?.token.symbol ?? "token"} balance to use.`);
       return;
     }
-    const decimals = Math.min(8, quote?.inputDecimals ?? 8);
+    const decimals = Math.min(8, currentQuote?.inputDecimals ?? 8);
     setAmount(value.toFixed(decimals).replace(/\.?0+$/, ""));
     setReview(null);
     setMessage("");
@@ -681,6 +684,11 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
     : 0;
   const progressLabel = launch && migrationTargetRaw > BigInt(0) ? `${curveProgress.toFixed(1)}% of target` : "Target not in Config";
   const pendingApproval = review?.approvalPlans.some((item) => item.transactions.length > 0) ?? false;
+  const balanceReady = currentQuote?.inputBalanceText !== undefined;
+  const balanceIsZero = balanceReady && Number(currentQuote?.inputBalanceText ?? "0") === 0;
+  // New launches put the whole supply in the curve, so a creator wallet often holds 0 tokens.
+  const supplyIsInCurve = Boolean(launch && BigInt(launch.baseReserve) > BigInt(0) && launch.totalSupply && BigInt(launch.baseReserve) >= BigInt(launch.totalSupply));
+  const balanceSymbol = currentQuote?.inputSymbol ?? (side === "Buy" ? launch?.quoteToken.symbol : launch?.token.symbol) ?? "token";
   if (loadState === "loading") return <DetailSkeleton />;
   return <div className="page detail-page">
     {loadState==="blocked"?<div className="live-status blocked"><b>Live token unavailable</b><p>{loadError}</p><p>No DEMO token or trade target was substituted.</p><button className="secondary-button" onClick={()=>setReloadKey(key=>key+1)}>Retry live read</button></div>:launch&&<>
@@ -761,29 +769,47 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
           <button type="button" className="trade-panel-toggle" onClick={()=>setPanelOpen(!panelOpen)} aria-expanded={panelOpen} aria-controls="trade-panel-body">{panelOpen?"Hide trade":"Show trade"}</button>
         </div>
         <div className="trade-panel-body" id="trade-panel-body">
-        <label>Amount <small>{side==="Buy"?launch.quoteToken.symbol:launch.token.symbol} · balance {quote?.inputBalanceText ? `${formatCompact(quote.inputBalanceText)} ${quote.inputSymbol ?? ""}` : wallet.address ? "reading balance" : "connect wallet"}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
+        <label>Amount <small>{side==="Buy"?launch.quoteToken.symbol:launch.token.symbol} · balance {balanceReady ? `${formatCompact(currentQuote?.inputBalanceText)} ${balanceSymbol}` : wallet.address ? (quoteState === "blocked" ? "balance unavailable" : "reading balance") : "connect wallet"}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
         <div className="quick-amounts">{([25,50,100] as const).map(percent=><button type="button" key={percent} onClick={()=>usePercent(percent)}>{percent}%</button>)}</div>
+        {wallet.address && launch && (
+          <div className={`trade-balance-note${balanceIsZero ? " zero" : ""}`} role="status" aria-live="polite">
+            <span>Your wallet balance</span>
+            <b>{balanceReady ? `${formatCompact(currentQuote?.inputBalanceText)} ${balanceSymbol}` : quoteState === "blocked" ? "Unavailable" : "Reading…"}</b>
+            {balanceIsZero && (
+              <p>
+                {side === "Sell"
+                  ? supplyIsInCurve
+                    ? `This wallet holds 0 ${balanceSymbol}. The full ${formatCompact(launch.totalSupplyText)} ${balanceSymbol} supply is in the curve. Buy ${balanceSymbol} on this page to get tokens, or switch to a wallet that holds ${balanceSymbol}.`
+                    : `This wallet holds 0 ${balanceSymbol}. Buy ${balanceSymbol} first, or switch to a wallet that holds it.`
+                  : `This wallet holds 0 ${balanceSymbol}. Add WETH to this wallet before you buy.`}
+              </p>
+            )}
+            {quoteState === "blocked" && (
+              <p>The balance could not be read from GIWA Sepolia right now. Check your connection, then try again.</p>
+            )}
+          </div>
+        )}
         <div className="slippage-row"><span>Slippage</span>{([["0.5%",50],["1%",100],["2%",200]] as const).map(([label,bps])=><button type="button" key={bps} className={slippageBps===bps?"active":""} aria-pressed={slippageBps===bps} onClick={()=>{setSlippageBps(bps);setReview(null);setMessage("")}}>{label}</button>)}</div>
         <div className="quote-lines">
-          <span>{side==="Buy"?"Estimated tokens received":`Estimated ${launch.quoteToken.symbol} received`}<b>{quote?.quote?`${formatCompact(quote.quote.amountOutText)} ${quote.outputSymbol??""}`:amount.trim()?"Waiting for quote":"Enter an amount"}</b></span>
-          <span>Minimum receive · {(slippageBps/100).toFixed(slippageBps%100===0?0:1)}% slippage<b>{quote?.quote?`${formatCompact(quote.quote.minimumAmountOutText)} ${quote.outputSymbol??""}`:"Set by quote"}</b></span>
-          <span>Price impact<b>{quote?.priceImpactPct===null||quote?.priceImpactPct===undefined?"Set by quote":`${quote.priceImpactPct.toFixed(2)}%`}</b></span>
-          <span>Curve fee<b>{quote?.quote?`${formatCompact(quote.quote.feeText)} ${quote.inputSymbol??""}`:"Set by quote"}</b></span>
+          <span>{side==="Buy"?"Estimated tokens received":`Estimated ${launch.quoteToken.symbol} received`}<b>{currentQuote?.quote?`${formatCompact(currentQuote.quote.amountOutText)} ${currentQuote.outputSymbol??""}`:amount.trim()?"Waiting for quote":"Enter an amount"}</b></span>
+          <span>Minimum receive · {(slippageBps/100).toFixed(slippageBps%100===0?0:1)}% slippage<b>{currentQuote?.quote?`${formatCompact(currentQuote.quote.minimumAmountOutText)} ${currentQuote.outputSymbol??""}`:"Set by quote"}</b></span>
+          <span>Price impact<b>{currentQuote?.priceImpactPct===null||currentQuote?.priceImpactPct===undefined?"Set by quote":`${currentQuote.priceImpactPct.toFixed(2)}%`}</b></span>
+          <span>Curve fee<b>{currentQuote?.quote?`${formatCompact(currentQuote.quote.feeText)} ${currentQuote.inputSymbol??""}`:"Set by quote"}</b></span>
         </div>
         {quoteState==="loading"&&<LoadingNote label="Reading a live quote from the GIWA curve…" />}
         {quoteState!=="loading"&&quoteError&&<div className="live-status blocked" role="alert">{quoteError}</div>}
-        {quote?.quote?.note&&<p className="panel-note">{quote.quote.note}</p>}
+        {currentQuote?.quote?.note&&<p className="panel-note">{currentQuote.quote.note}</p>}
         {!launch.tradeCandidate&&<div className="live-status blocked">{launch.executionReason||"Live trading is disabled for this curve state."}</div>}
         {!wallet.address||wallet.chainId!==GIWA_CHAIN_ID?<div className="live-status">Connect a wallet on GIWA Sepolia (chain 91342) to prepare and confirm a live trade. {!wallet.address&&<button type="button" className="inline-connect" onClick={()=>wallet.connect()} disabled={wallet.connecting}>{wallet.connecting?"Connecting…":"Connect wallet"}</button>}</div>:null}
-        {quote?.priceImpactWarning&&<div className="impact-warning" role="alert"><span className="impact-icon" aria-hidden="true">!</span><div><b>High price impact: {quote.priceImpactPct?.toFixed(2)}%</b><p>This order moves the price by more than the {quote.impactWarningPct??5}% warning level. Reduce the amount before you confirm. The trade is not blocked, but you may get much fewer tokens than the spot price suggests.</p></div></div>}
+        {currentQuote?.priceImpactWarning&&<div className="impact-warning" role="alert"><span className="impact-icon" aria-hidden="true">!</span><div><b>High price impact: {currentQuote.priceImpactPct?.toFixed(2)}%</b><p>This order moves the price by more than the {currentQuote.impactWarningPct??5}% warning level. Reduce the amount before you confirm. The trade is not blocked, but you may get much fewer tokens than the spot price suggests.</p></div></div>}
         <RiskNote context="A trade is final once the wallet confirms it. Check the quote, fee and price impact first." />
         {busy&&<LoadingNote label="Checking the curve, balance and allowance on GIWA Sepolia. Confirm any wallet prompt that opens." />}
-        <button className="review-button" onClick={()=>void prepareReview()} disabled={!launch.tradeCandidate||!wallet.address||wallet.chainId!==GIWA_CHAIN_ID||busy||unresolvedTransaction||!amount.trim()||(quoteState==="ready"&&!quote?.quote)} aria-busy={busy}>{busy?"Preparing…":`Confirm ${side}`}</button>
+        <button className="review-button" onClick={()=>void prepareReview()} disabled={!launch.tradeCandidate||!wallet.address||wallet.chainId!==GIWA_CHAIN_ID||busy||unresolvedTransaction||!amount.trim()||(quoteState==="ready"&&!currentQuote?.quote)} aria-busy={busy}>{busy?"Preparing…":`Confirm ${side}`}</button>
         {unresolvedTransaction&&<div className="live-status blocked">A transaction outcome is unresolved or its receipt did not reconcile. No further trade or approval is allowed in this view. Check the transaction hash before proceeding.</div>}
         {review&&<section className="glass-review" id="review-panel">
           <h4>Review before you sign</h4>
           <p>Authenticated V4 exact-input {review.direction.toLowerCase()} to your connected wallet. No transaction is sent until you choose an action below.</p>
-          {quote?.priceImpactWarning&&<div className="impact-warning" role="alert"><span className="impact-icon" aria-hidden="true">!</span><div><b>High price impact: {quote.priceImpactPct?.toFixed(2)}%</b><p>Reduce the amount if you do not accept this price move.</p></div></div>}
+          {currentQuote?.priceImpactWarning&&<div className="impact-warning" role="alert"><span className="impact-icon" aria-hidden="true">!</span><div><b>High price impact: {currentQuote.priceImpactPct?.toFixed(2)}%</b><p>Reduce the amount if you do not accept this price move.</p></div></div>}
           <pre>{`Network: GIWA Sepolia (${GIWA_CHAIN_ID})
 Curve: ${launch.curveAddress}
 Recipient: ${wallet.address}
