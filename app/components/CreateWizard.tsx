@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useContext, useEffect, useState } from "react";
 import { WalletContext } from "./Polaris";
-import { CopyButton, RiskNote } from "./States";
+import { CopyButton, LoadingNote, RiskNote } from "./States";
 import { resetCreateDraft, SUPPLY_PRESETS, TOKEN_DECIMALS, useCreateDraft, VESTING_OPTIONS } from "./CreateFlow";
 import { artworkFileProblem, uploadArtwork, uploadMetadata } from "./upload";
 import { createGiwaPublicClient, GIWA_CHAIN_ID } from "../../lib/live/giwa";
@@ -421,7 +421,7 @@ export default function CreateWizard() {
               <div className="fee-estimate">
                 <b>Fee and gas estimate</b>
                 {feeError && <p className="form-error">{feeError}</p>}
-                {!fees && !feeError && <p className="studio-note">Reading the Standard Config fee and the GIWA Sepolia gas price. This takes a moment.</p>}
+                {!fees && !feeError && <LoadingNote label="Reading the Standard Config fee and the GIWA Sepolia gas price. This takes a moment." />}
                 {fees && (
                   <>
                     <dl className="review-rows">
@@ -437,7 +437,8 @@ export default function CreateWizard() {
               {configStatus?.status !== "ready" && <p className="form-hint" role="status">{configStatus?.error || "An enabled 6.5 WETH Standard Config must be registered in Operator → Graduation before creation."}</p>}
               {stepError && <p className="form-error" role="alert">{stepError}</p>}
               {error && <p className="form-error" role="alert">{error}</p>}
-              <button className="review-button" onClick={() => void createOnChain()} disabled={busy || configStatus?.status !== "ready" || !wallet.address}>
+              {busy && <LoadingNote label="Waiting for your wallet and the on-chain receipt. Keep this tab open." />}
+              <button className="review-button" onClick={() => void createOnChain()} disabled={busy || configStatus?.status !== "ready" || !wallet.address} aria-busy={busy}>
                 {busy ? "Waiting for wallet and receipt…" : "Approve in wallet"}
               </button>
               {!busy && <p className="studio-note">No token is deployed until you confirm the transaction in your wallet and the receipt is checked on-chain.</p>}

@@ -109,12 +109,12 @@ function TradePicker() {
     );
   }, [active, search]);
 
-  const recentLaunches = useMemo(() => {
+  const recentEntries = useMemo(() => {
     if (search.trim()) return [];
-    return recent
-      .map((address) => items.find((item) => item.address.toLowerCase() === address.toLowerCase()))
-      .filter((item): item is LiveLaunchRecord => Boolean(item))
-      .slice(0, 3);
+    return recent.slice(0, 3).map((address) => ({
+      address,
+      launch: items.find((item) => item.address.toLowerCase() === address.toLowerCase()) ?? null,
+    }));
   }, [recent, items, search]);
 
   if (tokenParam) {
@@ -141,6 +141,7 @@ function TradePicker() {
   }
 
   const hasActive = active.some((launch) => launch.status === "ACTIVE" || launch.curveStatus === 1);
+  const liveCount = active.filter((launch) => launch.status === "ACTIVE" || launch.curveStatus === 1).length;
 
   return (
     <div className="page detail-page trade-page">
@@ -178,7 +179,7 @@ function TradePicker() {
         </div>
         <p className="panel-note trade-pick-note">
           {hasActive
-            ? "Active curves are listed first, ordered by progress to graduation. Every card uses real curve reads."
+            ? `${liveCount} active ${liveCount === 1 ? "curve is" : "curves are"} listed first, ordered by progress to graduation. Every card uses real curve reads.`
             : "No curve is in the trading state right now. Indexed launches are listed below."}
         </p>
 
@@ -210,22 +211,40 @@ function TradePicker() {
             <Link className="home-cta secondary" href="/help#create">How to create a token</Link>
           </EmptyState>
         )}
+        {state === "ready" && active.length > 0 && !hasActive && (
+          <EmptyState icon="◌" title="No curve is trading right now" body={`The index found ${active.length} launch${active.length === 1 ? "" : "es"}, but none is in the trading state. Open an indexed launch below to read its curve, or create a new token.`}>
+            <Link className="home-cta primary" href="/create">Create a token</Link>
+            <Link className="home-cta secondary" href="/help#curve">How the curve works</Link>
+          </EmptyState>
+        )}
         {state === "ready" && active.length > 0 && filtered.length === 0 && (
           <EmptyState icon="⌕" title="No token matches this search" body={`No indexed launch matches “${search.trim()}”. Check the spelling or clear the search.`}>
             <button className="home-cta primary" onClick={() => setSearch("")}>Clear search</button>
           </EmptyState>
         )}
-        {state === "ready" && recentLaunches.length > 0 && (
-          <div className="trade-pick-group">
+        {state === "ready" && recentEntries.length > 0 && (
+          <div className="trade-pick-group trade-recent-group">
             <h3>Recent on this device</h3>
+            <p className="panel-note">Tokens you opened on this device. Progress bars use the same live curve reads as the full list.</p>
             <div className="trade-pick-list">
-              {recentLaunches.map((launch) => <PickCard launch={launch} key={`recent-${launch.address}`} />)}
+              {recentEntries.map(({ address, launch }) => launch
+                ? <PickCard launch={launch} progress={curveProgress(launch)} key={`recent-${launch.address}`} />
+                : (
+                  <Link className="trade-pick-card" href={`/trade?token=${address}`} key={`recent-${address}`}>
+                    <span className="launch-logo" aria-hidden="true">0x</span>
+                    <span className="trade-pick-text">
+                      <b>{address.slice(0, 6)}…{address.slice(-4)}</b>
+                      <small>Not in the current index · open this contract directly</small>
+                    </span>
+                    <span className="trade-pick-action">Trade →</span>
+                  </Link>
+                ))}
             </div>
           </div>
         )}
         {state === "ready" && filtered.length > 0 && (
           <div className="trade-pick-group">
-            {recentLaunches.length > 0 && <h3>All indexed launches</h3>}
+            {recentEntries.length > 0 && <h3>{hasActive ? "All indexed launches · live curves first" : "All indexed launches"}</h3>}
             <p className="result-count" role="status"><b>{filtered.length}</b> {filtered.length === 1 ? "token" : "tokens"} shown{active.length !== filtered.length ? ` of ${active.length}` : ""}</p>
             <div className="trade-pick-list">
               {filtered.map((launch) => (

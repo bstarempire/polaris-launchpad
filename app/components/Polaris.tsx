@@ -7,6 +7,7 @@ import { createPublicClient, formatEther, formatUnits, http } from "viem";
 import { giwaSepoliaPermissionless } from "@ammora-protocol/sdk";
 import { GIWA_RPC } from "../../lib/live/giwa";
 import { Address, StatusBadge } from "./ui";
+import { RpcActivityToast } from "./States";
 
 export type InjectedProvider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -625,6 +626,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
     </nav>
     {pathname !== "/" && <AppFooter/>}
     {notice && <div className="toast" role="status"><span style={{paddingRight:"12px"}}>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss message">×</button></div>}
+    <RpcActivityToast/>
     {searchOpen && <div className="dialog-backdrop" onMouseDown={()=>setSearchOpen(false)}><div className="search-dialog" onMouseDown={e=>e.stopPropagation()} role="dialog" aria-label="Search Polaris">
       <div className="search-head"><span>Search Polaris</span><button onClick={()=>setSearchOpen(false)} aria-label="Close search">×</button></div>
       <input autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, symbol or contract" aria-label="Search token name, symbol or contract"/>

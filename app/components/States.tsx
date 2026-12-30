@@ -66,6 +66,66 @@ export function LoadingNote({ label }: { label: string }) {
   );
 }
 
+/** Subtle fixed toast that appears only when a GIWA read or write takes a while. */
+export function RpcActivityToast() {
+  const [show, setShow] = useState(false);
+  const [label, setLabel] = useState("Reading from GIWA Sepolia…");
+
+  useEffect(() => {
+    const original = window.fetch;
+    let pending = 0;
+    let timer = 0;
+    let writePending = false;
+
+    function update() {
+      if (pending > 0) {
+        if (timer === 0) {
+          timer = window.setTimeout(() => {
+            setLabel(writePending ? "Waiting for the GIWA Sepolia receipt…" : "Reading from GIWA Sepolia…");
+            setShow(true);
+            timer = -1;
+          }, 900);
+        }
+        return;
+      }
+      if (timer > 0) window.clearTimeout(timer);
+      timer = 0;
+      writePending = false;
+      setShow(false);
+    }
+
+    const wrapped: typeof window.fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const tracked = /\/api\/(live|operator)\//.test(url);
+      if (tracked) {
+        pending += 1;
+        if (init?.method && init.method.toUpperCase() !== "GET") writePending = true;
+        update();
+      }
+      return original(input, init).finally(() => {
+        if (!tracked) return;
+        pending = Math.max(0, pending - 1);
+        if (pending === 0) writePending = false;
+        update();
+      });
+    };
+
+    window.fetch = wrapped;
+    return () => {
+      window.fetch = original;
+      if (timer > 0) window.clearTimeout(timer);
+    };
+  }, []);
+
+  if (!show) return null;
+  return (
+    <div className="rpc-toast" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+  );
+}
+
 /** Skeleton for the token detail and trade pages. */
 export function DetailSkeleton() {
   return (
@@ -241,9 +301,11 @@ export function OnboardingModal() {
     <div className="dialog-backdrop onboarding-backdrop" onMouseDown={close}>
       <div className="onboarding-dialog" role="dialog" aria-modal="true" aria-label="Get started with Polaris Pad" onMouseDown={(event) => event.stopPropagation()}>
         <button className="onboarding-close" type="button" onClick={close} aria-label="Close welcome guide">×</button>
-        <span className="onboarding-icon" aria-hidden="true">{slide.icon}</span>
-        <h2>{slide.title}</h2>
-        <p>{slide.body}</p>
+        <div className="onboarding-slide" key={step}>
+          <span className="onboarding-icon" aria-hidden="true">{slide.icon}</span>
+          <h2>{slide.title}</h2>
+          <p>{slide.body}</p>
+        </div>
         <div className="onboarding-dots" aria-hidden="true">
           {slides.map((_, index) => <i key={index} className={index === step ? "active" : ""} />)}
         </div>

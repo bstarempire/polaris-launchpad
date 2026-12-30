@@ -39,7 +39,7 @@ import {
 } from "../../../../lib/live/giwa";
 import { Address as AddressControl, StatusBadge } from "../../../components/ui";
 import CandleChart from "../../../components/CandleChart";
-import { DetailSkeleton, EmptyState, RiskNote, rememberRecentToken } from "../../../components/States";
+import { DetailSkeleton, EmptyState, LoadingNote, RiskNote, rememberRecentToken } from "../../../components/States";
 
 type LiveLaunch = {
   status: "ready" | "blocked";
@@ -770,14 +770,15 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
           <span>Price impact<b>{quote?.priceImpactPct===null||quote?.priceImpactPct===undefined?"Set by quote":`${quote.priceImpactPct.toFixed(2)}%`}</b></span>
           <span>Curve fee<b>{quote?.quote?`${formatCompact(quote.quote.feeText)} ${quote.inputSymbol??""}`:"Set by quote"}</b></span>
         </div>
-        {quoteState==="loading"&&<p className="panel-note">Reading a live quote from the GIWA curve…</p>}
+        {quoteState==="loading"&&<LoadingNote label="Reading a live quote from the GIWA curve…" />}
         {quoteState!=="loading"&&quoteError&&<div className="live-status blocked" role="alert">{quoteError}</div>}
         {quote?.quote?.note&&<p className="panel-note">{quote.quote.note}</p>}
         {!launch.tradeCandidate&&<div className="live-status blocked">{launch.executionReason||"Live trading is disabled for this curve state."}</div>}
         {!wallet.address||wallet.chainId!==GIWA_CHAIN_ID?<div className="live-status">Connect a wallet on GIWA Sepolia (chain 91342) to prepare and confirm a live trade. {!wallet.address&&<button type="button" className="inline-connect" onClick={()=>wallet.connect()} disabled={wallet.connecting}>{wallet.connecting?"Connecting…":"Connect wallet"}</button>}</div>:null}
         {quote?.priceImpactWarning&&<div className="impact-warning" role="alert"><span className="impact-icon" aria-hidden="true">!</span><div><b>High price impact: {quote.priceImpactPct?.toFixed(2)}%</b><p>This order moves the price by more than the {quote.impactWarningPct??5}% warning level. Reduce the amount before you confirm. The trade is not blocked, but you may get much fewer tokens than the spot price suggests.</p></div></div>}
         <RiskNote context="A trade is final once the wallet confirms it. Check the quote, fee and price impact first." />
-        <button className="review-button" onClick={()=>void prepareReview()} disabled={!launch.tradeCandidate||!wallet.address||wallet.chainId!==GIWA_CHAIN_ID||busy||unresolvedTransaction||!amount.trim()||(quoteState==="ready"&&!quote?.quote)}>{busy?"Preparing…":`Confirm ${side}`}</button>
+        {busy&&<LoadingNote label="Checking the curve, balance and allowance on GIWA Sepolia. Confirm any wallet prompt that opens." />}
+        <button className="review-button" onClick={()=>void prepareReview()} disabled={!launch.tradeCandidate||!wallet.address||wallet.chainId!==GIWA_CHAIN_ID||busy||unresolvedTransaction||!amount.trim()||(quoteState==="ready"&&!quote?.quote)} aria-busy={busy}>{busy?"Preparing…":`Confirm ${side}`}</button>
         {unresolvedTransaction&&<div className="live-status blocked">A transaction outcome is unresolved or its receipt did not reconcile. No further trade or approval is allowed in this view. Check the transaction hash before proceeding.</div>}
         {review&&<section className="glass-review" id="review-panel">
           <h4>Review before you sign</h4>
