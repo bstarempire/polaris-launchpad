@@ -71,6 +71,8 @@ type LiveLaunch = {
   totalSupplyText?: string;
   marketCapQuote?: string | null;
   volumeQuote?: string | null;
+  priceChange24h?: number | null;
+  priceChange24hReason?: string | null;
   tradeCount?: number;
   configHash?: string;
   tradesCoveredFromBlock?: string;
@@ -105,6 +107,36 @@ type TradeReview = {
   outputDecimals: number;
   baseForQuote: boolean;
   direction: "Buy" | "Sell";
+  slippageBps: number;
+};
+
+type QuoteResponse = {
+  status: "ready" | "blocked";
+  reason?: string;
+  error?: string;
+  tradeable?: boolean;
+  executionReason?: string | null;
+  inputSymbol?: string;
+  outputSymbol?: string;
+  inputDecimals?: number;
+  outputDecimals?: number;
+  inputBalanceText?: string;
+  hasAccount?: boolean;
+  emptyAmount?: boolean;
+  blockedReason?: string;
+  asOfBlock?: string;
+  priceImpactPct?: number | null;
+  priceImpactWarning?: boolean;
+  impactWarningPct?: number;
+  quote?: {
+    amountOutText: string;
+    minimumAmountOutText: string;
+    feeText: string;
+    executable: boolean;
+    fill: string;
+    note: string | null;
+    asOfBlock: string;
+  } | null;
 };
 
 function sameReviewedQuote(left: TradeReview, right: TradeReview) {
@@ -261,20 +293,26 @@ function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
   </div></AppShell>;
 }
 
-function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
+function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
   const wallet = useContext(WalletContext);
   const [launch, setLaunch] = useState<LiveLaunch | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "blocked">("loading");
   const [loadError, setLoadError] = useState("");
   const [side, setSide] = useState<"Buy" | "Sell">("Buy");
   const [amount, setAmount] = useState("");
+  const [slippageBps, setSlippageBps] = useState(100);
   const [review, setReview] = useState<TradeReview | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"info" | "ok" | "error">("info");
   const [transactionHash, setTransactionHash] = useState("");
   const [unresolvedTransaction, setUnresolvedTransaction] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [readAt, setReadAt] = useState("");
+  const [quote, setQuote] = useState<QuoteResponse | null>(null);
+  const [quoteState, setQuoteState] = useState<"idle" | "loading" | "ready" | "blocked">("idle");
+  const [quoteError, setQuoteError] = useState("");
+  const [panelOpen, setPanelOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -302,7 +340,69 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
     return () => controller.abort();
   }, [tokenAddress, reloadKey]);
 
-  async function buildReview(direction: "Buy" | "Sell", amountText: string, reviewedDeadline?: bigint): Promise<TradeReview> {
+  // Read-only quote from the curve. No wallet signature, no transaction.
+  useEffect(() => {
+    if (!launch) return;
+    // Do not add a quote request to the first page load. It starts once an
+    // amount is entered or a wallet is connected for balance reads.
+    if (!amount.trim() && !wallet.address) {
+      setQuote(null);
+      setQuoteState("idle");
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setQuoteState("loading");
+      setQuoteError("");
+      try {
+        const url = new URL("/api/live/quote", window.location.origin);
+        url.searchParams.set("token", tokenAddress);
+        url.searchParams.set("side", side.toLowerCase());
+        url.searchParams.set("slippageBps", String(slippageBps));
+        if (amount.trim()) url.searchParams.set("amount", amount.trim());
+        if (wallet.address) url.searchParams.set("account", wallet.address);
+        const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+        const body = (await response.json()) as QuoteResponse;
+        if (controller.signal.aborted) return;
+        if (body.status !== "ready") {
+          throw new Error(body.reason || body.error || "The curve quote failed.");
+        }
+        setQuote(body);
+        setQuoteState("ready");
+        if (body.blockedReason && amount.trim()) setQuoteError(body.blockedReason);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setQuote(null);
+        setQuoteError(error instanceof Error ? error.message : "The curve quote failed.");
+        setQuoteState("blocked");
+      }
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [launch, tokenAddress, side, amount, slippageBps, wallet.address, reloadKey]);
+
+  function usePercent(percent: number) {
+    const balanceText = quote?.inputBalanceText;
+    if (!balanceText) {
+      setMessageTone("error");
+      setMessage("Connect a wallet on GIWA Sepolia to read your balance.");
+      return;
+    }
+    const value = (Number(balanceText) * percent) / 100;
+    if (!Number.isFinite(value) || value <= 0) {
+      setMessageTone("error");
+      setMessage(`The wallet holds no ${side === "Buy" ? launch?.quoteToken.symbol ?? "input" : launch?.token.symbol ?? "token"} balance to use.`);
+      return;
+    }
+    const decimals = Math.min(8, quote?.inputDecimals ?? 8);
+    setAmount(value.toFixed(decimals).replace(/\.?0+$/, ""));
+    setReview(null);
+    setMessage("");
+  }
+
+  async function buildReview(direction: "Buy" | "Sell", amountText: string, reviewedDeadline?: bigint, bps = slippageBps): Promise<TradeReview> {
     if (!launch || !launch.tradeCandidate) {
       throw new Error(launch?.executionReason || "This curve is not eligible for live trading.");
     }
@@ -363,7 +463,7 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
       includedAmountIn: amountIn,
       baseForQuote,
       allowPartialFill: false,
-      slippageBps: 100,
+      slippageBps: bps,
       recipient: account,
       deadline,
     });
@@ -390,6 +490,7 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
       outputDecimals,
       baseForQuote,
       direction,
+      slippageBps: bps,
     };
   }
 
@@ -457,9 +558,10 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
     setBusy(true);
     setMessage("");
     try {
-      const fresh = await buildReview(side, amount, review.deadline);
+      const fresh = await buildReview(side, amount, review.deadline, review.slippageBps);
       if (!sameReviewedQuote(fresh, review)) {
         setReview(fresh);
+        setMessageTone("error");
         setMessage("The quote changed. Review the refreshed quote before approving; no transaction was sent.");
         return;
       }
@@ -493,9 +595,10 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
     setMessage("");
     let tradeReceiptVerified = false;
     try {
-      const fresh = await buildReview(side, amount, review.deadline);
+      const fresh = await buildReview(side, amount, review.deadline, review.slippageBps);
       if (!sameReviewedQuote(fresh, review)) {
         setReview(fresh);
+        setMessageTone("error");
         setMessage("The quote changed. Review the refreshed quote before signing; no trade was sent.");
         return;
       }
@@ -522,10 +625,12 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
       }
       setUnresolvedTransaction(false);
       setReview(null);
+      setMessageTone("ok");
       setMessage(`Confirmed ${fresh.direction.toLowerCase()} receipt · ${formatRaw(result.amountOut, fresh.outputDecimals)} ${fresh.outputSymbol}.`);
       setReloadKey((key) => key + 1);
     } catch (error) {
       if (tradeReceiptVerified) setUnresolvedTransaction(true);
+      setMessageTone("error");
       setMessage(error instanceof Error ? error.message : "Trade submission or receipt reconciliation failed. Check the transaction before retrying.");
     } finally {
       setBusy(false);
@@ -537,11 +642,13 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
     setBusy(true);
     setMessage("");
     try {
-      const prepared = await buildReview(side, amount);
+      const prepared = await buildReview(side, amount, undefined, slippageBps);
       setReview(prepared);
+      setMessageTone("info");
       setMessage("Quote prepared from the authenticated GIWA V4 curve. Review every field before taking an action.");
     } catch (error) {
       setReview(null);
+      setMessageTone("error");
       setMessage(error instanceof Error ? error.message : "A live quote could not be prepared.");
     } finally {
       setBusy(false);
@@ -568,7 +675,7 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
     : 0;
   const progressLabel = launch && migrationTargetRaw > BigInt(0) ? `${curveProgress.toFixed(1)}% of target` : "Target not in Config";
   const pendingApproval = review?.approvalPlans.some((item) => item.transactions.length > 0) ?? false;
-  return <AppShell><div className="page detail-page">
+  return <div className="page detail-page">
     {loadState==="loading"?<div className="live-status">Loading indexed token and on-chain V4 state from GIWA Sepolia…</div>:loadState==="blocked"?<div className="live-status blocked"><b>Live token unavailable</b><p>{loadError}</p><p>No DEMO token or trade target was substituted.</p><button className="secondary-button" onClick={()=>setReloadKey(key=>key+1)}>Retry live read</button></div>:launch&&<>
       <div className="detail-head">
         <div className="identity">
@@ -586,6 +693,7 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
           <div><span>Spot price</span><b>{spotPrice} {launch.quoteToken.symbol}</b></div>
           <div><span>Market cap · supply × reserves</span><b>{formatCompact(launch.marketCapQuote)} {launch.marketCapQuote ? launch.quoteToken.symbol : "—"}</b></div>
           <div><span>Volume · {launch.tradeCount ?? 0} trade{(launch.tradeCount ?? 0) === 1 ? "" : "s"}</span><b>{formatCompact(launch.volumeQuote)} {launch.volumeQuote ? launch.quoteToken.symbol : "—"}</b></div>
+          <div title={launch.priceChange24hReason ?? "Change between the trade 24 hours ago and the latest trade."}><span>24h change</span><b className={launch.priceChange24h == null ? "" : launch.priceChange24h >= 0 ? "positive" : "negative"}>{launch.priceChange24h == null ? "Not enough data" : `${launch.priceChange24h >= 0 ? "+" : ""}${launch.priceChange24h.toFixed(2)}%`}</b></div>
         </div>
       </div>
       <div className="detail-grid">
@@ -607,6 +715,10 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
               </div>;
             })}</div> : <p className="panel-note">No Swap event was found on this curve in the scanned block range. Polaris shows no rows, candles or volume. 0 trades yet — be the first to trade.</p>}
             <p className="panel-note">Each row is decoded from a curve Swap event{launch.tradesCoveredFromBlock?` inside blocks ${launch.tradesCoveredFromBlock}–${launch.tradesCoveredToBlock ?? launch.stateBlock}`:""}. {launch.tradesComplete===false?"The scan does not reach the head block yet, so newer trades may be missing.":"The scan reaches the head block."}</p>
+          </div>
+          <div className="detail-card">
+            <h3>Holders</h3>
+            <p className="panel-note">Polaris has no holder index for GIWA Sepolia yet, so no holder list or holder count is shown. Token balances of any wallet are real chain reads on the Portfolio tab.</p>
           </div>
           <div className="detail-card">
             <h3>Curve state</h3>
@@ -636,13 +748,28 @@ function LiveTokenDetail({ tokenAddress }: { tokenAddress: Address }) {
             <p className="panel-note">Each address comes from the authenticated GIWA V4 deployment. No address can be edited on this page.</p>
           </div>
         </section>
-        <aside className="trade-panel">
-        <div className="trade-tabs">{(["Buy","Sell"] as const).map(item=><button className={side===item?"active":""} onClick={()=>{setSide(item);setReview(null);setMessage("")}} key={item}>{item}</button>)}</div>
-        <label>Exact input <small>{side==="Buy"?launch.quoteToken.symbol:launch.token.symbol}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
-        <div className="quote-lines"><span>Expected receive<b>{review?`${formatRaw(review.plan.quote.amountOut,review.outputDecimals)} ${review.outputSymbol}`:"—"}</b></span><span>Minimum receive · 1% slippage<b>{review?`${formatRaw(review.plan.quote.minimumAmountOut,review.outputDecimals)} ${review.outputSymbol}`:"—"}</b></span><span>Curve fee · raw<b>{review?formatRaw(review.plan.quote.fee,review.inputDecimals):"—"}</b></span></div>
+        <aside className={`trade-panel${panelOpen ? " open" : ""}`}>
+        <div className="trade-panel-head">
+          <div className="trade-tabs">{(["Buy","Sell"] as const).map(item=><button className={side===item?"active":""} onClick={()=>{setSide(item);setReview(null);setMessage("")}} key={item}>{item}</button>)}</div>
+          <button type="button" className="trade-panel-toggle" onClick={()=>setPanelOpen(!panelOpen)} aria-expanded={panelOpen} aria-controls="trade-panel-body">{panelOpen?"Hide trade":"Show trade"}</button>
+        </div>
+        <div className="trade-panel-body" id="trade-panel-body">
+        <label>Amount <small>{side==="Buy"?launch.quoteToken.symbol:launch.token.symbol} · balance {quote?.inputBalanceText ? `${formatCompact(quote.inputBalanceText)} ${quote.inputSymbol ?? ""}` : wallet.address ? "…" : "connect wallet"}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
+        <div className="quick-amounts">{([25,50,100] as const).map(percent=><button type="button" key={percent} onClick={()=>usePercent(percent)}>{percent}%</button>)}</div>
+        <div className="slippage-row"><span>Slippage</span>{([["0.5%",50],["1%",100],["2%",200]] as const).map(([label,bps])=><button type="button" key={bps} className={slippageBps===bps?"active":""} aria-pressed={slippageBps===bps} onClick={()=>{setSlippageBps(bps);setReview(null);setMessage("")}}>{label}</button>)}</div>
+        <div className="quote-lines">
+          <span>{side==="Buy"?"Estimated tokens received":`Estimated ${launch.quoteToken.symbol} received`}<b>{quote?.quote?`${formatCompact(quote.quote.amountOutText)} ${quote.outputSymbol??""}`:"—"}</b></span>
+          <span>Minimum receive · {(slippageBps/100).toFixed(slippageBps%100===0?0:1)}% slippage<b>{quote?.quote?`${formatCompact(quote.quote.minimumAmountOutText)} ${quote.outputSymbol??""}`:"—"}</b></span>
+          <span>Price impact<b>{quote?.priceImpactPct===null||quote?.priceImpactPct===undefined?"—":`${quote.priceImpactPct.toFixed(2)}%`}</b></span>
+          <span>Curve fee<b>{quote?.quote?`${formatCompact(quote.quote.feeText)} ${quote.inputSymbol??""}`:"—"}</b></span>
+        </div>
+        {quoteState==="loading"&&<p className="panel-note">Reading a live quote from the GIWA curve…</p>}
+        {quoteState!=="loading"&&quoteError&&<div className="live-status blocked" role="alert">{quoteError}</div>}
+        {quote?.priceImpactWarning&&<div className="live-status blocked" role="alert"><b>High price impact</b><p>This order moves the price by {quote.priceImpactPct?.toFixed(2)}%, above the {quote.impactWarningPct??5}% warning level. Reduce the amount or check the curve reserves.</p></div>}
+        {quote?.quote?.note&&<p className="panel-note">{quote.quote.note}</p>}
         {!launch.tradeCandidate&&<div className="live-status blocked">{launch.executionReason||"Live trading is disabled for this curve state."}</div>}
-        {!wallet.address||wallet.chainId!==GIWA_CHAIN_ID?<div className="live-status">Connect a wallet on GIWA Sepolia (chain 91342) to prepare a live quote.</div>:null}
-        <button className="review-button" onClick={()=>void prepareReview()} disabled={!launch.tradeCandidate||!wallet.address||wallet.chainId!==GIWA_CHAIN_ID||busy||unresolvedTransaction}>{busy?"Preparing…":"Review before you sign"}</button>
+        {!wallet.address||wallet.chainId!==GIWA_CHAIN_ID?<div className="live-status">Connect a wallet on GIWA Sepolia (chain 91342) to prepare and confirm a live trade.</div>:null}
+        <button className="review-button" onClick={()=>void prepareReview()} disabled={!launch.tradeCandidate||!wallet.address||wallet.chainId!==GIWA_CHAIN_ID||busy||unresolvedTransaction||!amount.trim()||(quoteState==="ready"&&!quote?.quote)}>{busy?"Preparing…":`Confirm ${side}`}</button>
         {unresolvedTransaction&&<div className="live-status blocked">A transaction outcome is unresolved or its receipt did not reconcile. No further trade or approval is allowed in this view. Check the transaction hash before proceeding.</div>}
         {review&&<section className="glass-review" id="review-panel">
           <h4>Review before you sign</h4>
@@ -655,7 +782,7 @@ Exact input: ${formatRaw(review.amountIn,review.inputDecimals)} ${review.inputSy
 Expected output: ${formatRaw(review.plan.quote.amountOut,review.outputDecimals)} ${review.outputSymbol}
 Minimum output: ${formatRaw(review.plan.quote.minimumAmountOut,review.outputDecimals)} ${review.outputSymbol}
 Fee: ${formatRaw(review.plan.quote.fee,review.inputDecimals)} ${review.inputSymbol}
-Slippage: 1% · deadline: ${new Date(Number(review.deadline)*1000).toISOString()}
+Slippage: ${review.slippageBps/100}% · deadline: ${new Date(Number(review.deadline)*1000).toISOString()}
 Quote block: ${review.plan.quote.asOfBlock.toString()}
 Approval token: ${review.plan.approvalRequirement.token}
 Approval spender: ${review.plan.approvalRequirement.spender}
@@ -664,13 +791,22 @@ Required allowance: ${formatRaw(review.plan.approvalRequirement.amount,review.in
 Target: ${review.plan.transaction.to}
 Value: ${(review.plan.transaction.value??BigInt(0)).toString()} wei`}</pre>
           <small>{pendingApproval?"The SDK requires an exact ERC-20 allowance. No unlimited approval is requested.":"Current allowance is sufficient; trade simulation will be repeated immediately before the wallet prompt."}</small>
-          <div>{pendingApproval?<button className="review-button" onClick={()=>void approveExactInput()} disabled={busy||unresolvedTransaction}>{busy?"Waiting…":"Approve exact input"}</button>:<button className="review-button" onClick={()=>void submitTrade()} disabled={busy||unresolvedTransaction}>{busy?"Waiting…":"Sign & submit trade"}</button>}<button className="secondary-button" onClick={()=>{setReview(null);setMessage("")}} disabled={busy}>Cancel</button></div>
+          <div>{pendingApproval?<button className="review-button" onClick={()=>void approveExactInput()} disabled={busy||unresolvedTransaction}>{busy?"Waiting…":"Approve exact input"}</button>:<button className="review-button" onClick={()=>void submitTrade()} disabled={busy||unresolvedTransaction}>{busy?"Waiting…":`Sign & submit ${review.direction.toLowerCase()}`}</button>}<button className="secondary-button" onClick={()=>{setReview(null);setMessage("")}} disabled={busy}>Cancel</button></div>
         </section>}
-        {message&&<div className="live-status" role="status">{message}</div>}
+        {message&&<div className={`live-status${messageTone==="error"?" blocked":messageTone==="ok"?" ready":""}`} role="status">{message}</div>}
         {transactionHash&&<div className="live-status"><span>Transaction hash</span><br/><Link href={`${GIWA_CHAIN.blockExplorers.default.url}/tx/${transactionHash}`} target="_blank" rel="noreferrer">{transactionHash}</Link><p>If status is unresolved, check this receipt before taking any further action; Polaris never retries automatically.</p></div>}
+        </div>
       </aside></div>
     </>}
-  </div></AppShell>;
+  </div>;
+}
+
+// Content only: the parent route supplies the single AppShell.
+export function TokenTradeContent({ tokenAddress }: { tokenAddress: string }) {
+  if (!isAddress(tokenAddress, { strict: false })) {
+    return <div className="page detail-page"><div className="live-status blocked"><b>Token not found</b><p>This route is neither a known DEMO sample nor a valid GIWA Sepolia token address. No fallback token was selected.</p><Link href="/launches">Return to Discover</Link></div></div>;
+  }
+  return <LiveTokenInner tokenAddress={getAddress(tokenAddress.toLowerCase())}/>;
 }
 
 export default function TokenDetail() {
@@ -682,5 +818,5 @@ export default function TokenDetail() {
   if (chainId !== String(GIWA_CHAIN_ID) || !isAddress(tokenAddress, { strict: false })) {
     return <AppShell><div className="page detail-page"><div className="live-status blocked"><b>Token not found</b><p>This route is neither a known DEMO sample nor a valid GIWA Sepolia token address. No fallback token was selected.</p><Link href="/launches">Return to Discover</Link></div></div></AppShell>;
   }
-  return <LiveTokenDetail tokenAddress={getAddress(tokenAddress.toLowerCase())}/>;
+  return <AppShell><LiveTokenInner tokenAddress={getAddress(tokenAddress.toLowerCase())}/></AppShell>;
 }

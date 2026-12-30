@@ -177,7 +177,7 @@ const MENU_SECTIONS = [
     links: [
       { href: "/liquidity", label: "Liquidity Positions" },
       { href: "/vesting", label: "Vesting & Releases" },
-      { href: "/rewards", label: "Rewards & Points" },
+      { href: "/portfolio?tab=rewards", label: "Rewards & Points" },
       { href: "/portfolio", label: "Portfolio" },
     ],
   },
@@ -193,16 +193,49 @@ const MENU_SECTIONS = [
   },
 ] as const;
 
+// Approved bottom navigation: exactly four tabs, in this order.
 const NAV_ITEMS = [
-  ["/", "Discover"],
-  ["/terminal", "Token Launchpad"],
-  ["/creator", "Creator"],
-  ["/rewards", "Rewards"],
-  ["/portfolio", "Portfolio"],
+  { href: "/", label: "Discover" },
+  { href: "/trade", label: "Trade" },
+  { href: "/launches", label: "Launches" },
+  { href: "/portfolio", label: "Portfolio" },
 ] as const;
 
 function isActiveRoute(pathname: string, href: string) {
-  return pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+  if (href === "/") return pathname === "/";
+  // Token pages and the old terminal route belong to the Trade tab.
+  if (href === "/trade") {
+    return pathname === "/trade" || pathname === "/terminal" || pathname.startsWith("/launch/");
+  }
+  if (href === "/launches") return pathname === "/launches";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function TabIcon({ name }: { name: string }) {
+  const paths: Record<string, string> = {
+    Discover: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm4.5 4.5-2.6 5.1-5.1 2.6 2.6-5.1 5.1-2.6Z",
+    Trade: "M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3",
+    Launches: "M12 3c3 1.5 5 4.5 5 8.5L14.5 15h-5L7 11.5C7 7.5 9 4.5 12 3Zm-2.5 12L8 19l2.5-1.5h3L16 19l-1.5-4",
+    Portfolio: "M4 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm0 0a2 2 0 0 1 2-2h10v2m0 7h2",
+  };
+  return (
+    <svg className="tab-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={paths[name] ?? ""} />
+    </svg>
+  );
+}
+
+export function AppFooter() {
+  return (
+    <footer className="app-footer">
+      <span>Polaris Pad · Launches rise from the dark.</span>
+      <nav aria-label="Legal">
+        <Link href="/risk">Risk Disclaimer</Link>
+        <Link href="/terms">Terms</Link>
+        <Link href="/privacy">Privacy</Link>
+      </nav>
+    </footer>
+  );
 }
 
 export function AppShell({children}:{children:React.ReactNode}) {
@@ -503,7 +536,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
     <header className="topbar">
       <Link className="brand" href="/" aria-label="Polaris home"><NorthStar small/><span><b>Polaris</b><small>Launches rise from the dark.</small></span></Link>
       <nav className="primary-nav" aria-label="Primary">
-        {NAV_ITEMS.map(([href,label])=><Link key={href} className={isActiveRoute(pathname,href)?"active":""} href={href} aria-current={isActiveRoute(pathname,href)?"page":undefined}>{label}</Link>)}
+        {NAV_ITEMS.map((item)=><Link key={item.href} className={isActiveRoute(pathname,item.href)?"active":""} href={item.href} aria-current={isActiveRoute(pathname,item.href)?"page":undefined}><TabIcon name={item.label}/><span>{item.label}</span></Link>)}
       </nav>
       <div className="header-actions">
         <button ref={searchButtonRef} className="icon-button search-button" onClick={()=>{setSearchOpen(true);setMore(false)}} aria-label="Search tokens">⌕</button>
@@ -536,6 +569,11 @@ export function AppShell({children}:{children:React.ReactNode}) {
         <button ref={moreButtonRef} className="more-button menu-toggle" onClick={()=>{setMore(!more);setWalletOpen(false)}} aria-expanded={more} aria-controls="more-menu" aria-label="Menu"><span className="menu-bars" aria-hidden="true"><i/><i/><i/></span></button>
       </div>
     </header>
+    {/* Wrong-network banner: shown whenever the connected wallet is not on GIWA Sepolia. */}
+    {walletAddress && chainId !== null && chainId !== 91342 && <div className="network-banner" role="alert">
+      <span><b>Wrong network</b> · Your wallet is on chain {chainId}. GIWA Sepolia (91342) is needed for live actions.</span>
+      <button type="button" onClick={()=>provider&&void switchGiwa(provider)} disabled={switching} aria-busy={switching}>{switching?"Switching…":"Switch to GIWA"}</button>
+    </div>}
       {more && <div className="more-menu" id="more-menu" ref={moreMenuRef}>
         <button className="menu-primary" onClick={()=>{setMore(false);setSearchOpen(true)}}>Search tokens</button>
         <div className="menu-accordion">
@@ -575,8 +613,9 @@ export function AppShell({children}:{children:React.ReactNode}) {
       </main>
     </WalletContext.Provider>
     <nav className="bottom-nav" aria-label="Primary mobile">
-      {NAV_ITEMS.map(([href,label])=><Link key={href} href={href} className={isActiveRoute(pathname,href)?"active":""} aria-current={isActiveRoute(pathname,href)?"page":undefined}>{label}</Link>)}
+      {NAV_ITEMS.map((item)=><Link key={item.href} href={item.href} className={isActiveRoute(pathname,item.href)?"active":""} aria-current={isActiveRoute(pathname,item.href)?"page":undefined}><TabIcon name={item.label}/><span>{item.label}</span></Link>)}
     </nav>
+    {pathname !== "/" && <AppFooter/>}
     {notice && <div className="toast" role="status"><span style={{paddingRight:"12px"}}>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss message">×</button></div>}
     {searchOpen && <div className="dialog-backdrop" onMouseDown={()=>setSearchOpen(false)}><div className="search-dialog" onMouseDown={e=>e.stopPropagation()} role="dialog" aria-label="Search Polaris">
       <div className="search-head"><span>Search Polaris</span><button onClick={()=>setSearchOpen(false)} aria-label="Close search">×</button></div>

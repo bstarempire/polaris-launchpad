@@ -49,7 +49,7 @@ type CandleResponse = {
   complete?: boolean;
 };
 
-const INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
+const INTERVALS = ["1m", "5m", "1h", "24h"] as const;
 type Interval = (typeof INTERVALS)[number];
 
 /**
@@ -67,6 +67,7 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
   const [style, setStyle] = useState<"candles" | "line">("candles");
   const [data, setData] = useState<CandleResponse | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "blocked">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,7 +92,7 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
     }
     void load();
     return () => controller.abort();
-  }, [token, interval]);
+  }, [token, interval, reloadKey]);
 
   const candles = useMemo(() => data?.candles ?? [], [data]);
   const hasData = candles.length > 0;
@@ -197,12 +198,13 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
       <div>{(["candles", "line"] as const).map((item) => <button key={item} className={style === item ? "active" : ""} onClick={() => setStyle(item)}>{item === "candles" ? "Candles" : "Line"}</button>)}</div>
     </div>
     {state === "loading" && <div className="chart-empty">Reading curve Swap logs from GIWA Sepolia…</div>}
-    {state === "blocked" && <div className="chart-empty"><b>Chart unavailable</b><p>{data?.reason}</p></div>}
+    {state === "blocked" && <div className="chart-empty"><b>Chart unavailable</b><p>{data?.reason}</p><button type="button" className="secondary-button" onClick={() => setReloadKey((key) => key + 1)}>Retry chart read</button></div>}
     {state === "ready" && !hasData && <div className="chart-empty">
       <b>No trades yet</b>
       <p>{data?.emptyReason ?? "This curve has no indexed trade, so there is no candle to draw."}</p>
     </div>}
     {state === "ready" && hasData && <div className="chart" ref={containerRef}/>}
+    {state === "ready" && hasData && data?.complete === false && <div className="chart-stale" role="status">Partial data · the scan stops at block {data.coveredToBlock ?? "?"}. Newer trades are not shown yet.</div>}
     {state === "ready" && <p className="panel-note chart-note">
       {`${data?.tradeCount ?? 0} trade${(data?.tradeCount ?? 0) === 1 ? "" : "s"} in the scanned range (blocks ${data?.coveredFromBlock ?? "?"}–${data?.coveredToBlock ?? "?"}). Volume bars are ${data?.symbol ?? ""} amounts. Prices are ${quoteSymbol} per ${data?.symbol ?? "token"} from realized trades.`}
       {data?.complete === false ? ` The scan stops at block ${data?.coveredToBlock ?? "?"}; newer trades are not shown yet.` : ""}

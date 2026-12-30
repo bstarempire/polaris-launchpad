@@ -22,7 +22,10 @@ type Summary = {
 };
 
 const summaries = new Map<string, { value: Summary; storedAt: number }>();
-const SUMMARY_MS = 20_000;
+const SUMMARY_MS = 60_000;
+// Curve summaries are read for the newest launches only. Older rows stay listed
+// with status INDEXED until the scan budget reaches them.
+const SUMMARY_LIMIT = 24;
 
 /**
  * Curve status and reserves for the list.
@@ -35,7 +38,7 @@ async function readSummaries(launches: IndexedLaunch[], tokenDecimals: Map<strin
   const results = new Map<string, Summary>();
   const now = Date.now();
   const queue: IndexedLaunch[] = [];
-  for (const launch of launches) {
+  for (const launch of launches.slice(0, SUMMARY_LIMIT)) {
     const cached = summaries.get(launch.token.toLowerCase());
     if (cached && now - cached.storedAt < SUMMARY_MS) results.set(launch.token.toLowerCase(), cached.value);
     else queue.push(launch);
@@ -148,6 +151,9 @@ export async function GET() {
         name: meta?.name ?? null,
         symbol: meta?.symbol ?? null,
         decimals: meta?.decimals ?? null,
+        metadataURI: item.metadataURI,
+        // Verified = factory indexed this launch, token metadata read, and the curve getter summary read succeeded.
+        verified: Boolean(meta?.name && meta?.symbol && meta?.decimals !== null && summary),
         curveStatus: summary?.curveStatus ?? null,
         curveStatusLabel: summary?.curveStatusLabel ?? "Not read",
         venue: summary?.venue ?? null,
@@ -164,6 +170,7 @@ export async function GET() {
       mode: "LIVE",
       chainId,
       blockNumber: head,
+      verifiedNote: "Verified means the factory index, token metadata and curve getters all read on GIWA Sepolia. It is not an audit.",
       source: "GIWA Sepolia launch-factory logs",
       items: rows,
       nextCursor: null,

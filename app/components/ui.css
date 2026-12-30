@@ -211,7 +211,7 @@
 
 @media (max-width: 1100px) {
   .app-shell main {
-    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+    padding-bottom: calc(86px + env(safe-area-inset-bottom));
   }
 
   .bottom-nav {
@@ -221,7 +221,7 @@
     bottom: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
     background: rgba(7, 9, 20, 0.95);
@@ -230,9 +230,11 @@
 
   .bottom-nav a {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 54px;
+    gap: 3px;
+    min-height: 58px;
     padding: 6px 2px;
     border-top: 2px solid transparent;
     color: #a7adc0;
@@ -240,6 +242,11 @@
     line-height: 1.2;
     text-align: center;
     text-decoration: none;
+  }
+
+  .bottom-nav a .tab-icon {
+    width: 21px;
+    height: 21px;
   }
 
   .bottom-nav a.active {

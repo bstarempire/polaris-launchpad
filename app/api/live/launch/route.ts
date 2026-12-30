@@ -75,6 +75,38 @@ export async function GET(request: Request) {
       0,
     );
 
+    // 24-hour change needs trades that cover at least 24 hours of block time.
+    // When the scanned window is shorter, the value stays null and the page says why.
+    let priceChange24h: number | null = null;
+    let priceChange24hReason: string | null = null;
+    const dated = tradeRead.trades
+      .filter((trade) => trade.blockTimestamp)
+      .map((trade) => {
+        const base = Number(formatUnits(BigInt(trade.baseAmount), decimals));
+        const quote = Number(formatUnits(BigInt(trade.quoteAmount), quoteDecimals));
+        return { timestamp: Number(trade.blockTimestamp), price: base > 0 ? quote / base : NaN };
+      })
+      .filter((trade) => Number.isFinite(trade.price) && trade.price > 0)
+      .sort((left, right) => left.timestamp - right.timestamp);
+    if (dated.length >= 2) {
+      const headBlock = await publicClient.getBlock({ blockNumber: snapshot.state.asOfBlock });
+      const nowSeconds = Number(headBlock.timestamp);
+      const cutoff = nowSeconds - 86_400;
+      if (dated[0].timestamp > cutoff) {
+        priceChange24hReason = "The scanned trade window is shorter than 24 hours, so no 24h change is shown.";
+      } else {
+        const baseline = [...dated].reverse().find((trade) => trade.timestamp <= cutoff);
+        const latest = dated[dated.length - 1];
+        if (baseline && baseline.price > 0) {
+          priceChange24h = ((latest.price - baseline.price) / baseline.price) * 100;
+        } else {
+          priceChange24hReason = "No trade exists at the start of the 24-hour window, so no 24h change is shown.";
+        }
+      }
+    } else {
+      priceChange24hReason = "Fewer than two priced trades exist in the scanned range, so no 24h change is shown.";
+    }
+
     return NextResponse.json({
       status: "ready",
       mode: "LIVE",
@@ -107,6 +139,8 @@ export async function GET(request: Request) {
       totalSupplyText: String(supply),
       marketCapQuote: marketCapQuote === null ? null : String(marketCapQuote),
       volumeQuote: volumeQuote > 0 ? String(volumeQuote) : null,
+      priceChange24h,
+      priceChange24hReason,
       tradeCount: tradeRead.trades.length,
       resolvedBy: resolved.source,
       recentTrades: tradeRead.trades.slice(0, 100),

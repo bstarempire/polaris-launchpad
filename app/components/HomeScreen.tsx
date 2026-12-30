@@ -1,105 +1,249 @@
 "use client";
 
 import Link from "next/link";
-import { AppShell } from "./Polaris";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { AppShell, WalletContext } from "./Polaris";
+import { LiveLaunchCard, type LiveLaunchRecord } from "./TokenCard";
 
+type LaunchResponse = {
+  status: "ready" | "blocked";
+  reason?: string;
+  error?: string;
+  items?: LiveLaunchRecord[];
+  coverage?: { fromBlock: string; toBlock: string; complete: boolean };
+  verifiedNote?: string;
+  executionNote?: string;
+};
+
+// Approved Quick Access actions. Create and Rewards are secondary experiences, not bottom tabs.
 const QUICK_TOOLS = [
   { href: "/launches", label: "Explore Launches", note: "Browse every launch", glyph: "◎" },
-  { href: "/create", label: "Create Token", note: "Start a launch", glyph: "✦" },
-  { href: "/terminal", label: "Token Launchpad", note: "Browse and participate in verified token launches", glyph: "▤" },
-  { href: "/liquidity", label: "Liquidity", note: "Positions and pools", glyph: "≈" },
-  { href: "/rewards", label: "Rewards", note: "Points and rewards", glyph: "★" },
-  { href: "/portfolio", label: "Portfolio", note: "Wallet view", glyph: "◇" },
+  { href: "/create", label: "Create Token", note: "Start a new token launch", glyph: "✦" },
+  { href: "/launches", label: "Launches", note: "Browse verified and available launches", glyph: "◈" },
+  { href: "/trade", label: "Trade", note: "Chart, buy and sell tokens", glyph: "⇄" },
+  { href: "/portfolio?tab=rewards", label: "Rewards", note: "Points and rewards", glyph: "★" },
+  { href: "/portfolio?tab=balances", label: "Portfolio", note: "Wallet view", glyph: "◇" },
 ] as const;
+
+const FILTERS = ["All", "Live", "Upcoming", "Graduated", "Verified", "Mine"] as const;
+type Filter = (typeof FILTERS)[number];
 
 export default function HomeScreen() {
   return (
     <AppShell>
-      <div className="page home-page">
-        <section className="home-hero" aria-labelledby="home-hero-title">
-          <div className="home-hero-copy">
-            <h1 id="home-hero-title">
-              Everything You Need to <em>Launch Your Next Big Memecoin.</em>
-            </h1>
-            <div className="home-hero-actions">
-              <Link className="home-cta primary" href="/create">
-                Create a Token
-              </Link>
-              <Link className="home-cta secondary" href="/launches">
-                Explore Launches
-              </Link>
-            </div>
-          </div>
-          <div className="home-hero-art" aria-hidden="true">
-            <span className="home-orb" />
-            <span className="home-chip chip-one">Create</span>
-            <span className="home-chip chip-two">Discover</span>
-            <span className="home-chip chip-three">Launch</span>
-            <span className="home-chip chip-four">Grow</span>
-          </div>
-        </section>
+      <HomeContent />
+    </AppShell>
+  );
+}
 
-        <section className="home-section home-quick" aria-labelledby="home-quick-title">
-          <div className="home-section-head">
-            <span className="eyebrow">QUICK ACCESS</span>
-            <h2 id="home-quick-title">Jump into a tool</h2>
+function HomeContent() {
+  const wallet = useContext(WalletContext);
+  const [items, setItems] = useState<LiveLaunchRecord[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "blocked">("loading");
+  const [error, setError] = useState("");
+  const [coverage, setCoverage] = useState<LaunchResponse["coverage"]>();
+  const [verifiedNote, setVerifiedNote] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("All");
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      setState("loading");
+      setError("");
+      try {
+        const response = await fetch("/api/live/launches", { cache: "no-store", signal: controller.signal });
+        const body = (await response.json()) as LaunchResponse;
+        if (!response.ok || body.status !== "ready") {
+          throw new Error(body.reason || body.error || "The launch index did not answer.");
+        }
+        if (controller.signal.aborted) return;
+        setItems(body.items ?? []);
+        setCoverage(body.coverage);
+        setVerifiedNote(body.verifiedNote ?? "");
+        setState("ready");
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        setError(cause instanceof Error ? cause.message : "The launch index did not answer.");
+        setState("blocked");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return items.filter((launch) => {
+      const text = `${launch.name ?? ""} ${launch.symbol ?? ""} ${launch.address}`.toLowerCase();
+      if (needle && !text.includes(needle)) return false;
+      if (filter === "Live") return launch.status === "ACTIVE" || launch.curveStatus === 1;
+      if (filter === "Graduated") return launch.status === "MIGRATED" || launch.curveStatus === 3;
+      if (filter === "Verified") return launch.verified === true;
+      if (filter === "Mine") return Boolean(wallet.address) && launch.creatorAddress.toLowerCase() === wallet.address.toLowerCase();
+      return true;
+    });
+  }, [items, query, filter, wallet.address]);
+
+  const liveCount = items.filter((launch) => launch.status === "ACTIVE" || launch.curveStatus === 1).length;
+
+  return (
+    <div className="page home-page">
+      <section className="home-hero" aria-labelledby="home-hero-title">
+        <div className="home-hero-copy">
+          <span className="eyebrow">GIWA SEPOLIA · LIVE LAUNCHPAD</span>
+          <h1 id="home-hero-title">
+            Everything You Need to <em>Launch Your Next Big Memecoin.</em>
+          </h1>
+          <p>Discover real launches, read real charts, buy and sell on the curve.</p>
+          <div className="home-hero-actions">
+            <Link className="home-cta primary" href="/create">Create a Token</Link>
+            <Link className="home-cta secondary" href="/launches">Explore Launches</Link>
           </div>
-          <div className="home-tools">
-            {QUICK_TOOLS.map((tool) => (
-              <Link className="home-tool" href={tool.href} key={tool.href}>
-                <span className="home-tool-glyph" aria-hidden="true">
-                  {tool.glyph}
-                </span>
-                <span className="home-tool-text">
-                  <b>{tool.label}</b>
-                  <small>{tool.note}</small>
-                </span>
-              </Link>
+          <p className="home-trust-line">No-code • LP Lock • Verified Contracts</p>
+        </div>
+        <div className="home-hero-art" aria-hidden="true">
+          <span className="home-orb" />
+          <span className="home-chip chip-one">Create</span>
+          <span className="home-chip chip-two">Discover</span>
+          <span className="home-chip chip-three">Launch</span>
+          <span className="home-chip chip-four">Grow</span>
+        </div>
+      </section>
+
+      <section className="home-section home-quick" aria-labelledby="home-quick-title">
+        <div className="home-section-head">
+          <span className="eyebrow">QUICK ACCESS</span>
+          <h2 id="home-quick-title">Jump into a tool</h2>
+        </div>
+        <div className="home-tools">
+          {QUICK_TOOLS.map((tool) => (
+            <Link className="home-tool" href={tool.href} key={tool.label}>
+              <span className="home-tool-glyph" aria-hidden="true">{tool.glyph}</span>
+              <span className="home-tool-text">
+                <b>{tool.label}</b>
+                <small>{tool.note}</small>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="home-section discover-home" aria-labelledby="discover-title">
+        <div className="home-section-row">
+          <div className="home-section-head">
+            <span className="eyebrow">DISCOVER</span>
+            <h2 id="discover-title">Live launches</h2>
+          </div>
+          <Link className="home-inline-link" href="/launches">Open Launches tab →</Link>
+        </div>
+
+        <div className="discover-controls">
+          <input
+            className="discover-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search token name, ticker or address"
+            aria-label="Search launches"
+          />
+          <div className="filter-chips" role="tablist" aria-label="Launch filters">
+            {FILTERS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={filter === item}
+                className={`filter-chip${filter === item ? " active" : ""}`}
+                onClick={() => setFilter(item)}
+              >
+                {item}
+              </button>
             ))}
           </div>
-        </section>
+        </div>
 
-        <footer className="home-footer">
-          <div className="home-footer-brand">
-            <b>Polaris Pad</b>
-            <small>Launches rise from the dark.</small>
+        {state === "loading" && <div className="live-status">Reading live launches from GIWA Sepolia…</div>}
+        {state === "blocked" && (
+          <div className="live-status blocked">
+            <b>Launch index unavailable</b>
+            <p>{error}</p>
+            <button className="secondary-button" onClick={() => setReloadKey((key) => key + 1)}>Try again</button>
           </div>
-          <nav className="home-footer-links" aria-label="Footer">
-            <div>
-              <b>Product</b>
-              <Link href="/launches">Launchpad</Link>
-              <Link href="/create">Create Token</Link>
-              <Link href="/terminal">Token Launchpad</Link>
-              <Link href="/liquidity">Liquidity</Link>
-              <Link href="/rewards">Rewards</Link>
+        )}
+        {state === "ready" && filter === "Upcoming" && (
+          <div className="empty-state">
+            <b>No upcoming launches</b>
+            <p>The GIWA launch factory has no scheduled launch feature. A launch appears here when it is created on-chain.</p>
+          </div>
+        )}
+        {state === "ready" && filter === "Mine" && !wallet.address && (
+          <div className="empty-state">
+            <b>Connect a wallet to see your launches</b>
+            <p>Your launches are filtered by the connected wallet address.</p>
+          </div>
+        )}
+        {state === "ready" && filter !== "Upcoming" && !(filter === "Mine" && !wallet.address) && filtered.length === 0 && (
+          <div className="empty-state">
+            <b>No launch matches this view</b>
+            <p>{items.length === 0 ? "The index is ready and holds no launch in the scanned range." : "Change the search text or choose another filter."}</p>
+          </div>
+        )}
+        {state === "ready" && filter !== "Upcoming" && filtered.length > 0 && (
+          <>
+            <p className="panel-note">
+              {filtered.length} of {items.length} indexed launches · {liveCount} live.
+              {coverage ? ` Scan covers blocks ${coverage.fromBlock}–${coverage.toBlock}${coverage.complete ? "" : " (partial backfill)"}.` : ""}
+              {verifiedNote ? ` ${verifiedNote}` : ""}
+            </p>
+            <div className="token-grid">
+              {filtered.map((launch) => <LiveLaunchCard launch={launch} key={launch.address} />)}
             </div>
-            <div>
-              <b>Learn</b>
-              <Link href="/get-started">Get started</Link>
-              <Link href="/help">Help</Link>
-              <Link href="/settings">Settings</Link>
-            </div>
-            <div>
-              <b>Legal</b>
-              <Link href="/terms">Terms</Link>
-              <Link href="/privacy">Privacy</Link>
-            </div>
-            <div>
-              <b>Community</b>
-              <a
-                className="home-footer-x"
-                href="https://x.com/polaris_pad"
-                target="_blank"
-                rel="noreferrer noopener"
-                aria-label="Polaris on X"
-                title="Polaris on X"
-              >
-                𝕏
-              </a>
-            </div>
-          </nav>
-        </footer>
-      </div>
-    </AppShell>
+          </>
+        )}
+      </section>
+
+      <footer className="home-footer">
+        <div className="home-footer-brand">
+          <b>Polaris Pad</b>
+          <small>Launches rise from the dark.</small>
+        </div>
+        <nav className="home-footer-links" aria-label="Footer">
+          <div>
+            <b>Product</b>
+            <Link href="/launches">Launches</Link>
+            <Link href="/trade">Trade</Link>
+            <Link href="/create">Create Token</Link>
+            <Link href="/portfolio">Portfolio</Link>
+            <Link href="/portfolio?tab=rewards">Rewards</Link>
+          </div>
+          <div>
+            <b>Learn</b>
+            <Link href="/get-started">Get started</Link>
+            <Link href="/help">Help</Link>
+            <Link href="/settings">Settings</Link>
+          </div>
+          <div>
+            <b>Legal</b>
+            <Link href="/risk">Risk Disclaimer</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/privacy">Privacy</Link>
+          </div>
+          <div>
+            <b>Community</b>
+            <a
+              className="home-footer-x"
+              href="https://x.com/polaris_pad"
+              target="_blank"
+              rel="noreferrer noopener"
+              aria-label="Polaris on X"
+              title="Polaris on X"
+            >
+              𝕏
+            </a>
+          </div>
+        </nav>
+      </footer>
+    </div>
   );
 }

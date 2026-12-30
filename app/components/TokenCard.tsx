@@ -3,7 +3,6 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Progress, TokenMark, type Token } from "./Polaris";
-import { Address } from "./ui";
 
 const GIWA_EXPLORER = "https://sepolia-explorer.giwa.io";
 
@@ -20,6 +19,8 @@ export type LiveLaunchRecord = {
   name?: string | null;
   symbol?: string | null;
   decimals?: number | null;
+  metadataURI?: string | null;
+  verified?: boolean;
   curveStatus?: number | null;
   curveStatusLabel?: string;
   venue?: string | null;
@@ -59,6 +60,13 @@ export function TokenCard({ token }: { token: Token }) {
   );
 }
 
+function launchStatus(launch: LiveLaunchRecord) {
+  if (launch.status === "MIGRATED" || launch.curveStatus === 3) return { label: "Graduated", tone: "done" };
+  if (launch.status === "MIGRATION_READY" || launch.curveStatus === 2) return { label: "Ready to migrate", tone: "soon" };
+  if (launch.status === "ACTIVE" || launch.curveStatus === 1) return { label: "Live", tone: "live" };
+  return { label: "Not verified", tone: "unknown" };
+}
+
 /** Indexed launch card. Every number is a chain read; a missing read shows a dash. */
 export function LiveLaunchCard({ launch }: { launch: LiveLaunchRecord }) {
   const spot = launch.spotPrice ? Number(launch.spotPrice) : null;
@@ -72,33 +80,42 @@ export function LiveLaunchCard({ launch }: { launch: LiveLaunchRecord }) {
       return Math.min(100, (Number(launch.quoteReserve) / target) * 100);
     })()
     : null;
+  const status = launchStatus(launch);
+  const symbol = launch.symbol ?? "—";
   return (
-    <div className="token-card live-launch-card">
-      <span className="token-mark" style={{ "--token": "#63dcca" } as CSSProperties} aria-hidden="true">
-        <i>{(launch.symbol ?? "0x").slice(0, 2)}</i>
-      </span>
-      <span className="phase">{launch.curveStatusLabel ?? "Not read"}</span>
-      <h3>
-        <Link href={`/launch/91342/${launch.address}`}>{launch.name ?? "Token"}</Link>
-      </h3>
-      <small>{launch.symbol ?? "—"} · Config #{launch.configId}</small>
+    <article className="token-card live-launch-card">
+      <div className="launch-card-top">
+        <span className="token-mark launch-logo" style={{ "--token": "#63dcca" } as CSSProperties} aria-hidden="true">
+          <i>{symbol === "—" ? "0x" : symbol.slice(0, 2)}</i>
+        </span>
+        <div className="launch-card-name">
+          <b>{launch.name ?? "Name unavailable"}</b>
+          <small>{symbol} · Config #{launch.configId}</small>
+        </div>
+        <span className={`launch-status ${status.tone}`}>{status.label}</span>
+      </div>
+      <div className="launch-badges">
+        {launch.verified
+          ? <span className="launch-badge ok" title="Factory index, token metadata and curve getters all read on GIWA Sepolia. Not an audit.">Verified read</span>
+          : <span className="launch-badge warn">Unverified read</span>}
+        <span className="launch-badge">GIWA Sepolia</span>
+      </div>
       <div className="card-metrics">
         <span>
           Spot<b>{spotText} WETH</b>
         </span>
         <span>
-          Network<b>GIWA Sepolia</b>
+          Progress<b>{progress === null ? "—" : `${progress.toFixed(1)}%`}</b>
         </span>
       </div>
-      {progress !== null && <div className="card-progress">
-        <span>Graduation <b>{progress.toFixed(1)}%</b></span>
-        <Progress value={progress}/>
-      </div>}
-      <Address
-        value={launch.address}
-        label="token address"
-        explorerUrl={`${GIWA_EXPLORER}/address/${launch.address}`}
-      />
-    </div>
+      {progress !== null && <Progress value={progress} />}
+      <div className="launch-card-actions">
+        <Link className="launch-details" href={`/trade?token=${launch.address}`}>Quick Buy</Link>
+        <Link className="launch-secondary" href={`/launch/91342/${launch.address}`} aria-label={`Open ${launch.name ?? launch.address} details`}>Details</Link>
+      </div>
+      <a className="launch-explorer" href={`${GIWA_EXPLORER}/address/${launch.address}`} target="_blank" rel="noreferrer">
+        {launch.address.slice(0, 8)}…{launch.address.slice(-6)} ↗
+      </a>
+    </article>
   );
 }

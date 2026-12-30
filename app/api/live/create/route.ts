@@ -5,7 +5,7 @@ import {
   parseAmmoraV4LaunchCreatedReceipt,
   giwaSepoliaPermissionless,
 } from "@ammora-protocol/sdk";
-import { getAddress, isAddress, type Address, type Hex } from "viem";
+import { formatUnits, getAddress, isAddress, type Address, type Hex } from "viem";
 import { prisma } from "../../../../lib/db/prisma";
 import { resolveLiveStandardConfig } from "../../../../lib/live/standard-config";
 import {
@@ -42,6 +42,43 @@ function serverUnavailable(message: string, status = 503) {
 }
 
 
+
+/**
+ * Real network numbers for the review screen: the pool creation fee comes from
+ * the verified Standard Config and the gas price comes from the GIWA Sepolia RPC.
+ * Gas used is left to the wallet simulation; this route invents no gas limit.
+ */
+export async function GET() {
+  try {
+    const client = createGiwaPublicClient();
+    if (await client.getChainId() !== GIWA_CHAIN_ID) {
+      throw new Error("GIWA RPC chain ID mismatch.");
+    }
+    const [standard, gasPrice] = await Promise.all([
+      resolveLiveStandardConfig(client),
+      client.getGasPrice(),
+    ]);
+    const fee = standard.snapshot.config.poolCreationFee;
+    return NextResponse.json({
+      status: "ready",
+      chainId: GIWA_CHAIN_ID,
+      configId: standard.snapshot.configId.toString(),
+      configSource: standard.source,
+      poolCreationFee: fee.toString(),
+      poolCreationFeeFormatted: formatUnits(fee, 18),
+      gasPrice: gasPrice.toString(),
+      gasPriceGwei: Number(formatUnits(gasPrice, 9)).toFixed(4),
+      note: "Pool creation fee comes from the verified Standard Config. Gas price is the current GIWA Sepolia RPC value. The wallet sets the final gas cost before you sign.",
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return NextResponse.json({
+      status: "blocked",
+      chainId: GIWA_CHAIN_ID,
+      reason: "Fee and gas data could not be read from GIWA Sepolia.",
+      error: error instanceof Error ? error.message : "Unknown read error",
+    }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
+}
 
 export async function POST(request: Request) {
   let body: RequestBody;

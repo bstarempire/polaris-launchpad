@@ -1,41 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { AppShell, Metric, Progress, TOKENS, TokenMark } from "../components/Polaris";
-import { LiveLaunchCard, TokenCard, type LiveLaunchRecord } from "../components/TokenCard";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { AppShell, WalletContext } from "../components/Polaris";
+import { LiveLaunchCard, type LiveLaunchRecord } from "../components/TokenCard";
 
 type LiveLaunchResponse = {
   status: "ready" | "blocked";
   reason?: string;
   error?: string;
   items?: LiveLaunchRecord[];
-  nextCursor?: string | null;
+  coverage?: { fromBlock: string; toBlock: string; complete: boolean };
+  verifiedNote?: string;
   executionNote?: string;
 };
 
-type LiveStatusResponse = {
-  status: "ready" | "blocked";
-  blockNumber?: string;
-  reason?: string;
-  error?: string;
-};
-
-const DEMO_TABS = ["New", "Trending", "Near graduation", "Graduated"] as const;
-const LIVE_TABS = ["All", "Active (indexed)", "Ready to migrate", "Migrated"] as const;
-const PHASES = ["Any phase", "Active curve", "Near graduation", "Graduated"] as const;
-const SORTS = ["Newest", "Graduation progress", "Market cap"] as const;
-
-function ageHours(age: string) {
-  const value = Number.parseFloat(age);
-  if (Number.isNaN(value)) return 0;
-  return age.trim().endsWith("d") ? value * 24 : value;
-}
-
-function numberFrom(text: string) {
-  const value = Number.parseFloat(text.replace(/[^0-9.-]/g, ""));
-  return Number.isNaN(value) ? 0 : value;
-}
+const FILTERS = ["All", "Live", "Upcoming", "Graduated", "Verified", "Mine"] as const;
+type Filter = (typeof FILTERS)[number];
 
 export default function LaunchesPage() {
   return (
@@ -46,96 +27,39 @@ export default function LaunchesPage() {
 }
 
 function LaunchesContent() {
-  // The launch index always reads live on-chain data. Preview modes are gone.
-  const source = "LIVE" as "LIVE" | "DEMO";
-
-  const [tab, setTab] = useState<(typeof DEMO_TABS)[number]>("New");
-  const [sort, setSort] = useState<(typeof SORTS)[number]>("Newest");
-  const [phase, setPhase] = useState<(typeof PHASES)[number]>("Any phase");
-  const [minProgress, setMinProgress] = useState(0);
-  const [view, setView] = useState("table");
+  const wallet = useContext(WalletContext);
+  const [filter, setFilter] = useState<Filter>("All");
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState(false);
-
-  const [liveTab, setLiveTab] = useState<(typeof LIVE_TABS)[number]>("All");
-  const [liveItems, setLiveItems] = useState<LiveLaunchRecord[]>([]);
-  const [liveState, setLiveState] = useState<"idle" | "loading" | "ready" | "blocked">("idle");
-  const [liveError, setLiveError] = useState("");
+  const [items, setItems] = useState<LiveLaunchRecord[]>([]);
+  const [coverage, setCoverage] = useState<LiveLaunchResponse["coverage"]>();
+  const [verifiedNote, setVerifiedNote] = useState("");
   const [executionNote, setExecutionNote] = useState("");
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [requestedCursor, setRequestedCursor] = useState<string | null>(null);
-  const [liveBlock, setLiveBlock] = useState("");
+  const [state, setState] = useState<"loading" | "ready" | "blocked">("loading");
+  const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
-  const needle = query.trim().toLowerCase();
-
-  const demoItems = useMemo(() => {
-    let items = TOKENS.filter((token) =>
-      `${token.name} ${token.symbol} ${token.address}`.toLowerCase().includes(needle),
-    );
-    if (tab === "Trending") {
-      items = [...items].sort((a, b) => numberFrom(b.change) - numberFrom(a.change));
-    } else if (tab === "Near graduation") {
-      items = items.filter((token) => token.phase === "Near graduation");
-    } else if (tab === "Graduated") {
-      items = items.filter((token) => token.phase === "Graduated");
-    } else {
-      items = [...items].sort((a, b) => ageHours(a.age) - ageHours(b.age));
-    }
-    if (phase !== "Any phase") items = items.filter((token) => token.phase === phase);
-    items = items.filter((token) => token.progress >= minProgress);
-    if (sort === "Graduation progress") items = [...items].sort((a, b) => b.progress - a.progress);
-    if (sort === "Market cap") items = [...items].sort((a, b) => numberFrom(b.cap) - numberFrom(a.cap));
-    return items;
-  }, [needle, tab, phase, minProgress, sort]);
-
-  const liveItemsFiltered = useMemo(() => {
-    return liveItems.filter((launch) => {
-      const text = `${launch.address} ${launch.curveAddress} ${launch.creatorAddress} ${launch.configId}`;
-      if (!text.toLowerCase().includes(needle)) return false;
-      if (liveTab === "Active (indexed)") return launch.status === "ACTIVE";
-      if (liveTab === "Ready to migrate") return launch.status === "MIGRATION_READY";
-      if (liveTab === "Migrated") return launch.status === "MIGRATED";
-      return true;
-    });
-  }, [liveItems, liveTab, needle]);
-
   useEffect(() => {
-    if (source !== "LIVE") return;
     const controller = new AbortController();
-    let timedOut = false;
-    const timeout = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 45000);
+    const timeout = window.setTimeout(() => controller.abort(), 45000);
     async function load() {
-      setLiveState("loading");
-      setLiveError("");
+      setState("loading");
+      setError("");
       try {
-        const url = new URL("/api/live/launches", window.location.origin);
-        if (requestedCursor) url.searchParams.set("cursor", requestedCursor);
-        const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
-        const data = (await response.json()) as LiveLaunchResponse;
-        if (!response.ok || data.status !== "ready") {
-          throw new Error(data.reason || data.error || "Live launch index read failed.");
-        }
-        const incoming = data.items || [];
-        setLiveItems((current) => {
-          const merged = requestedCursor ? [...current, ...incoming] : incoming;
-          return Array.from(new Map(merged.map((item) => [item.address.toLowerCase(), item])).values());
-        });
-        setNextCursor(data.nextCursor || null);
-        setExecutionNote(data.executionNote || "");
-        setLiveState("ready");
-      } catch (error) {
-        if (timedOut) {
-          setLiveError("The launch factory log read did not answer within 45 seconds. Try the retry button.");
-          setLiveState("blocked");
-          return;
+        const response = await fetch("/api/live/launches", { cache: "no-store", signal: controller.signal });
+        const body = (await response.json()) as LiveLaunchResponse;
+        if (!response.ok || body.status !== "ready") {
+          throw new Error(body.reason || body.error || "The launch index did not answer.");
         }
         if (controller.signal.aborted) return;
-        setLiveError(error instanceof Error ? error.message : "Live launch index read failed.");
-        setLiveState("blocked");
+        setItems(body.items ?? []);
+        setCoverage(body.coverage);
+        setVerifiedNote(body.verifiedNote ?? "");
+        setExecutionNote(body.executionNote ?? "");
+        setState("ready");
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        setError(cause instanceof Error ? cause.message : "The launch index did not answer.");
+        setState("blocked");
       }
     }
     void load();
@@ -143,332 +67,112 @@ function LaunchesContent() {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [source, requestedCursor, reloadKey]);
+  }, [reloadKey]);
 
-  useEffect(() => {
-    if (source !== "LIVE") return;
-    const controller = new AbortController();
-    async function readStatus() {
-      try {
-        const response = await fetch("/api/live/status", { signal: controller.signal, cache: "no-store" });
-        const data = (await response.json()) as LiveStatusResponse;
-        if (controller.signal.aborted) return;
-        setLiveBlock(data.status === "ready" && data.blockNumber ? data.blockNumber : "");
-      } catch {
-        if (controller.signal.aborted) return;
-        setLiveBlock("");
-      }
-    }
-    void readStatus();
-    return () => controller.abort();
-  }, [source, reloadKey]);
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return items.filter((launch) => {
+      const text = `${launch.name ?? ""} ${launch.symbol ?? ""} ${launch.address}`.toLowerCase();
+      if (needle && !text.includes(needle)) return false;
+      if (filter === "Live") return launch.status === "ACTIVE" || launch.curveStatus === 1;
+      if (filter === "Graduated") return launch.status === "MIGRATED" || launch.curveStatus === 3;
+      if (filter === "Verified") return launch.verified === true;
+      if (filter === "Mine") return Boolean(wallet.address) && launch.creatorAddress.toLowerCase() === wallet.address.toLowerCase();
+      return true;
+    });
+  }, [items, query, filter, wallet.address]);
 
-  function retryLive() {
-    setLiveItems([]);
-    setRequestedCursor(null);
-    setNextCursor(null);
-    setReloadKey((key) => key + 1);
-  }
-
-  function resetFilters() {
-    setQuery("");
-    setPhase("Any phase");
-    setMinProgress(0);
-    setSort("Newest");
-    setTab("New");
-    setLiveTab("All");
-  }
-
-  const activeFilterCount = (phase !== "Any phase" ? 1 : 0) + (minProgress > 0 ? 1 : 0) + (sort !== "Newest" ? 1 : 0);
+  const liveCount = items.filter((launch) => launch.status === "ACTIVE" || launch.curveStatus === 1).length;
+  const graduatedCount = items.filter((launch) => launch.status === "MIGRATED" || launch.curveStatus === 3).length;
+  const verifiedCount = items.filter((launch) => launch.verified === true).length;
 
   return (
     <div className="page discover-page">
-      {source === "DEMO" ? (
-        <>
-          <section className="featured">
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow">DEMO FEATURED</span>
-                <h1>Discover launches</h1>
-              </div>
-            </div>
-            <div className="featured-track">
-              {TOKENS.slice(0, 5).map((token) => (
-                <Link className="featured-card" href={`/launch/91342/${token.address}`} key={token.address}>
-                  <TokenMark token={token} />
-                  <span>
-                    <b>{token.name}</b>
-                    <small>
-                      {token.symbol} · {token.phase}
-                    </small>
-                  </span>
-                  <em>{token.change}</em>
-                </Link>
-              ))}
-            </div>
-          </section>
-          <section className="market-summary">
-            <Metric label="Launches indexed" value="12" note="Sample universe" />
-            <Metric label="24h volume" value="356.4 WETH" note="Sample universe" />
-            <Metric label="Largest market cap" value="112 WETH" note="Sample universe" />
-            <Metric label="Near graduation" value="4" note="Sample universe" />
-          </section>
-        </>
-      ) : (
-        <section className={`live-status ${liveState === "blocked" ? "blocked" : liveState === "ready" ? "ready" : ""}`}>
-          <div className="live-status-head">
-            <h2>Activity</h2>
-          </div>
-          <p>
-            {liveState === "loading"
-              ? "Reading launches…"
-              : liveState === "blocked"
-                ? liveError
-                : `${liveItemsFiltered.length} launches match this view.`}
-          </p>
-          {executionNote && <small>{executionNote}</small>}
-        </section>
-      )}
+      <section className="launchpad-head">
+        <span className="eyebrow">LAUNCHES · GIWA SEPOLIA</span>
+        <h1>Launches</h1>
+        <p>Browse every launch the factory index found on GIWA Sepolia. Open a launch to trade it on the Trade tab.</p>
+        <div className="launchpad-actions">
+          <Link className="home-cta primary" href="/create">Create Token</Link>
+          <Link className="home-cta secondary" href="/trade">Open Trade</Link>
+        </div>
+      </section>
+
+      <section className="launchpad-stats" aria-label="Launch totals">
+        <div className="launchpad-stat"><span>Indexed launches</span><b>{state === "ready" ? items.length : "—"}</b></div>
+        <div className="launchpad-stat"><span>Live curves</span><b>{state === "ready" ? liveCount : "—"}</b></div>
+        <div className="launchpad-stat"><span>Graduated</span><b>{state === "ready" ? graduatedCount : "—"}</b></div>
+        <div className="launchpad-stat"><span>Verified reads</span><b>{state === "ready" ? verifiedCount : "—"}</b></div>
+      </section>
 
       <section className="feed">
-        <div className="feed-toolbar">
-          <div className="tabs" role="tablist" aria-label="Launch views">
-            {(source === "DEMO" ? DEMO_TABS : LIVE_TABS).map((item) => {
-              const active = source === "DEMO" ? tab === item : liveTab === item;
-              return (
-                <button
-                  key={item}
-                  role="tab"
-                  aria-selected={active}
-                  className={active ? "active" : ""}
-                  onClick={() => (source === "DEMO" ? setTab(item as typeof tab) : setLiveTab(item as typeof liveTab))}
-                >
-                  {item}
-                </button>
-              );
-            })}
-          </div>
-          <div className="toolbar-actions">
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name, symbol or address"
-              aria-label="Search launches"
-            />
-            {source === "DEMO" && (
+        <div className="discover-controls">
+          <input
+            className="discover-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search name, ticker or address"
+            aria-label="Search launches"
+          />
+          <div className="filter-chips" role="tablist" aria-label="Launch filters">
+            {FILTERS.map((item) => (
               <button
-                onClick={() => setFilters((open) => !open)}
-                aria-expanded={filters}
-                title={activeFilterCount > 0 ? `${activeFilterCount} active filters` : "Filters"}
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={filter === item}
+                className={`filter-chip${filter === item ? " active" : ""}`}
+                onClick={() => setFilter(item)}
               >
-                Filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}
+                {item}
               </button>
-            )}
-            <button
-              className={`view-toggle ${view === "table" ? "active-view" : ""}`}
-              onClick={() => setView("table")}
-              aria-label="Table view"
-              aria-pressed={view === "table"}
-            >
-              ≡
-            </button>
-            <button
-              className={`view-toggle ${view === "grid" ? "active-view" : ""}`}
-              onClick={() => setView("grid")}
-              aria-label="Grid view"
-              aria-pressed={view === "grid"}
-            >
-              ▦
-            </button>
+            ))}
           </div>
         </div>
 
-        {filters && source === "DEMO" && (
-          <div className="filter-panel">
-            <label className="filter-field">
-              <span>Phase</span>
-              <select value={phase} onChange={(event) => setPhase(event.target.value as typeof phase)}>
-                {PHASES.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="filter-field">
-              <span>Sort by</span>
-              <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
-                {SORTS.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="filter-field">
-              <span>Minimum graduation: {minProgress}%</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={minProgress}
-                onChange={(event) => setMinProgress(Number(event.target.value))}
-              />
-            </label>
-            <button onClick={resetFilters}>Reset filters</button>
+        {state === "loading" && <div className="live-status">Reading the launch index from GIWA Sepolia… No sample records are shown.</div>}
+        {state === "blocked" && (
+          <div className="live-status blocked">
+            <b>Launch index unavailable</b>
+            <p>{error}</p>
+            <button className="secondary-button" onClick={() => setReloadKey((key) => key + 1)}>Retry live index</button>
           </div>
         )}
-
-        {source === "LIVE" && liveState === "loading" ? (
+        {state === "ready" && filter === "Upcoming" && (
           <div className="empty-state">
-            <b>Reading the launch index</b>
-            <p>Waiting for the indexer response. No sample records are shown in LIVE mode.</p>
+            <b>No upcoming launches</b>
+            <p>The GIWA launch factory has no scheduled launch feature. A launch appears here when it is created on-chain.</p>
           </div>
-        ) : source === "LIVE" && liveState === "blocked" ? (
-          <div className="empty-state blocked">
-            <b>Live launch index is unavailable</b>
-            <p>{liveError}</p>
-            <p>No demo records are shown. The chain head and index read are retried on request only.</p>
-            <div className="empty-actions">
-              <button onClick={retryLive}>Retry live index</button>
-            </div>
+        )}
+        {state === "ready" && filter === "Mine" && !wallet.address && (
+          <div className="empty-state">
+            <b>Connect a wallet to see your launches</b>
+            <p>Your launches are filtered by the connected wallet address.</p>
           </div>
-        ) : source === "LIVE" && liveItemsFiltered.length === 0 ? (
+        )}
+        {state === "ready" && filter !== "Upcoming" && !(filter === "Mine" && !wallet.address) && filtered.length === 0 && (
           <div className="empty-state">
             <b>No indexed launch matches this view</b>
-            <p>
-              {liveItems.length === 0
-                ? `The index is ready and holds no V4 launch records${liveBlock ? ` at block ${liveBlock}` : ""}.`
-                : "The index holds launch records, but none match the current search or filter."}
+            <p>{items.length === 0 ? "The index is ready and holds no launch in the scanned range." : "Change the search text or choose another filter."}</p>
+            <div className="empty-actions">
+              <button onClick={() => { setFilter("All"); setQuery(""); }}>Clear filters</button>
+              <button onClick={() => setReloadKey((key) => key + 1)}>Refresh live index</button>
+            </div>
+          </div>
+        )}
+        {state === "ready" && filter !== "Upcoming" && filtered.length > 0 && (
+          <>
+            <p className="panel-note">
+              {filtered.length} of {items.length} indexed launches.
+              {coverage ? ` Scan covers blocks ${coverage.fromBlock}–${coverage.toBlock}${coverage.complete ? "" : " (partial backfill)"}.` : ""}
+              {executionNote ? ` ${executionNote}` : ""}
+              {verifiedNote ? ` ${verifiedNote}` : ""}
             </p>
-            <div className="empty-actions">
-              <button onClick={resetFilters}>Clear filters</button>
-              <button onClick={retryLive}>Refresh live index</button>
-            </div>
-          </div>
-        ) : source === "DEMO" && demoItems.length === 0 ? (
-          <div className="empty-state">
-            <b>No sample launch matches this view</b>
-            <p>Change the search text or reset the filters.</p>
-            <div className="empty-actions">
-              <button onClick={resetFilters}>Reset filters</button>
-            </div>
-          </div>
-        ) : source === "DEMO" ? (
-          <>
-            {view === "table" && (
-              <div className="table-wrap discover-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Token</th>
-                      <th>Price</th>
-                      <th>24h</th>
-                      <th>Market cap</th>
-                      <th>Volume</th>
-                      <th>Age</th>
-                      <th>Graduation</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {demoItems.map((token, index) => (
-                      <tr key={token.address}>
-                        <td>{index + 1}</td>
-                        <td>
-                          <Link className="token-cell" href={`/launch/91342/${token.address}`}>
-                            <TokenMark token={token} />
-                            <span>
-                              <b>{token.name}</b>
-                              <small>{token.symbol}</small>
-                            </span>
-                          </Link>
-                        </td>
-                        <td>{token.price} WETH</td>
-                        <td className={token.change.startsWith("-") ? "negative" : "positive"}>{token.change}</td>
-                        <td>{token.cap}</td>
-                        <td>{token.volume}</td>
-                        <td>{token.age}</td>
-                        <td>
-                          <span>{token.phase}</span>
-                          <Progress value={token.progress} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <div className={view === "table" ? "token-grid discover-cards" : "token-grid"}>
-              {demoItems.map((token) => (
-                <TokenCard token={token} key={token.address} />
-              ))}
-            </div>
-          </>
-        ) : (
-          <>
-            {view === "table" && (
-              <div className="table-wrap discover-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Token address</th>
-                      <th>Network</th>
-                      <th>Status</th>
-                      <th>Explorer</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {liveItemsFiltered.map((launch, index) => (
-                      <tr key={launch.address}>
-                        <td>{index + 1}</td>
-                        <td>
-                          <Link className="token-cell" href={`/launch/91342/${launch.address}`}>
-                            <span>
-                              <b>
-                                {launch.address.slice(0, 10)}…{launch.address.slice(-6)}
-                              </b>
-                              <small>GIWA Sepolia</small>
-                            </span>
-                          </Link>
-                        </td>
-                        <td>GIWA Sepolia</td>
-                        <td>{launch.status === "ACTIVE" ? "Active" : launch.status === "MIGRATION_READY" ? "Ready to migrate" : launch.status === "MIGRATED" ? "Migrated" : launch.status}</td>
-                        <td>
-                          <a
-                            href={`https://sepolia-explorer.giwa.io/address/${launch.address}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Explorer ↗
-                          </a>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <div className={view === "table" ? "token-grid discover-cards" : "token-grid"}>
-              {liveItemsFiltered.map((launch) => (
-                <LiveLaunchCard launch={launch} key={launch.address} />
-              ))}
+            <div className="token-grid">
+              {filtered.map((launch) => <LiveLaunchCard launch={launch} key={launch.address} />)}
             </div>
           </>
         )}
-
-        <div className="feed-footer">
-          <span>
-            {source === "DEMO"
-              ? `Showing ${demoItems.length} of ${TOKENS.length} · Demo sample universe`
-              : `Showing ${liveItemsFiltered.length} of ${liveItems.length} indexed V4 records`}
-          </span>
-          {source === "LIVE" && nextCursor && liveState === "ready" && (
-            <button onClick={() => setRequestedCursor(nextCursor)}>Load more</button>
-          )}
-        </div>
       </section>
     </div>
   );

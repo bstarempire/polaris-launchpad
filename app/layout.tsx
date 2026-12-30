@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./deployment.css";
 import "./components/ui.css";
+import "./components/refactor.css";
 
 export const metadata: Metadata = {
   title: "Polaris Pad — Launches rise from the dark",

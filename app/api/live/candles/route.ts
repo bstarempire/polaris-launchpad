@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const INTERVALS: CandleInterval[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
+const INTERVALS: CandleInterval[] = ["1m", "5m", "15m", "1h", "4h", "1d", "24h"];
 
 /**
  * OHLCV candles and recent trades for one launch curve.

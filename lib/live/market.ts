@@ -166,7 +166,7 @@ export async function readCurveTrades(
   };
 }
 
-export type CandleInterval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+export type CandleInterval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d" | "24h";
 
 export const CANDLE_SECONDS: Record<CandleInterval, number> = {
   "1m": 60,
@@ -175,6 +175,7 @@ export const CANDLE_SECONDS: Record<CandleInterval, number> = {
   "1h": 3_600,
   "4h": 14_400,
   "1d": 86_400,
+  "24h": 86_400,
 };
 
 export type Candle = {
