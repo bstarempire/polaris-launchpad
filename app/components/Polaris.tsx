@@ -198,7 +198,7 @@ const MENU_SECTIONS = [
 
 // Approved bottom navigation: exactly four tabs, in this order.
 const NAV_ITEMS = [
-  { href: "/", label: "Discover" },
+  { href: "/", label: "Home" },
   { href: "/trade", label: "Trade" },
   { href: "/launches", label: "Launches" },
   { href: "/portfolio", label: "Portfolio" },
@@ -216,7 +216,7 @@ function isActiveRoute(pathname: string, href: string) {
 
 function TabIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
-    Discover: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm4.5 4.5-2.6 5.1-5.1 2.6 2.6-5.1 5.1-2.6Z",
+    Home: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm4.5 4.5-2.6 5.1-5.1 2.6 2.6-5.1 5.1-2.6Z",
     Trade: "M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3",
     Launches: "M12 3c3 1.5 5 4.5 5 8.5L14.5 15h-5L7 11.5C7 7.5 9 4.5 12 3Zm-2.5 12L8 19l2.5-1.5h3L16 19l-1.5-4",
     Portfolio: "M4 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm0 0a2 2 0 0 1 2-2h10v2m0 7h2",
