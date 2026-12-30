@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useContext, useEffect, useState } from "react";
 import { AppShell, WalletContext } from "../components/Polaris";
 import { Address as AddressControl, StatusBadge } from "../components/ui";
+import { EmptyState, LoadingNote, RiskNote } from "../components/States";
 import { GIWA_CHAIN, GIWA_CHAIN_ID } from "../../lib/live/giwa";
 
 type Holding = {
@@ -133,12 +134,22 @@ function PortfolioContent() {
 
       {tab === "balances" && (
         <>
-          {!wallet.address && <div className="live-status">Connect a wallet on GIWA Sepolia to read your balances, token holdings and trade history.</div>}
+          {!wallet.address && (
+            <EmptyState icon="⬡" title="Connect a wallet to see your portfolio" body="Polaris reads your native balance, token holdings and trade history on GIWA Sepolia. No wallet data is shown until you connect.">
+              <button className="home-cta primary" onClick={() => wallet.connect()} disabled={wallet.connecting}>{wallet.connecting ? "Connecting…" : "Connect wallet"}</button>
+              <Link className="home-cta secondary" href="/get-started">Get started</Link>
+            </EmptyState>
+          )}
           {wallet.address && wallet.chainId !== GIWA_CHAIN_ID && (
             <div className="live-status blocked">The connected wallet is on another network. Switch to GIWA Sepolia (chain {GIWA_CHAIN_ID}) with the banner above to read positions.</div>
           )}
-          {state === "loading" && <div className="live-status">Reading balances and curve Swap logs from GIWA Sepolia…</div>}
-          {state === "blocked" && <div className="live-status blocked"><b>Positions unavailable</b><p>{data?.reason}</p></div>}
+          {state === "loading" && <LoadingNote label="Reading balances and curve Swap logs from GIWA Sepolia. No sample holdings are shown." />}
+          {state === "blocked" && (
+            <EmptyState icon="⚠" tone="blocked" title="Positions unavailable" body={data?.reason}>
+              <button className="home-cta primary" onClick={() => setReloadKey((key) => key + 1)}>Try again</button>
+              <Link className="home-cta secondary" href="/help">View help</Link>
+            </EmptyState>
+          )}
 
           {state === "ready" && data && (
             <>
@@ -167,7 +178,10 @@ function PortfolioContent() {
                     </table>
                   </div>
                 ) : (
-                  <p className="panel-note">This wallet holds none of the indexed launch tokens in the scanned range.</p>
+                  <EmptyState icon="◇" title="No launch tokens held yet" body="This wallet holds none of the indexed launch tokens in the scanned range. Open a live curve to buy your first token.">
+                    <Link className="home-cta primary" href="/trade">Open Trade</Link>
+                    <Link className="home-cta secondary" href="/launches">Explore Launches</Link>
+                  </EmptyState>
                 )}
                 <p className="panel-note">{data.note}</p>
               </div>
@@ -197,7 +211,9 @@ function PortfolioContent() {
                     ))}
                   </div>
                 ) : (
-                  <p className="panel-note">No buy or sell by this wallet in the scanned Swap range.</p>
+                  <EmptyState icon="⟳" title="No trades yet" body="No buy or sell by this wallet appears in the scanned Swap range. Trade a live token on the Trade tab to see it here.">
+                    <Link className="home-cta primary" href="/trade">Open Trade</Link>
+                  </EmptyState>
                 )}
                 <p className="panel-note">{data.historyScope}. Amounts are raw token units, exactly as the event reports them.</p>
                 <p className="panel-note">
@@ -211,11 +227,11 @@ function PortfolioContent() {
 
       {tab === "rewards" && (
         <>
-          <div className="live-status">
-            <b>No rewards program is live</b>
-            <p>Polaris has no approved points, referral or rewards program on GIWA Sepolia yet. No points, claimable rewards, referral counts or leaderboard ranks are shown.</p>
-            <p>When a program is approved, these fields will read from a verified on-chain or indexed source.</p>
-          </div>
+          <EmptyState icon="★" title="No rewards program is live yet" body="Polaris has no approved points, referral or rewards program on GIWA Sepolia. When a program is approved, these fields will read from a verified on-chain or indexed source.">
+            <Link className="home-cta primary" href="/trade">Trade while you wait</Link>
+            <Link className="home-cta secondary" href="/help">View help</Link>
+          </EmptyState>
+          <RiskNote context="Rewards are not live. Nothing on this tab can be claimed." />
           <div className="detail-card">
             <h3>Rewards features</h3>
             <div className="info-grid">

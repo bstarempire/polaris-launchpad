@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useContext, useEffect, useState } from "react";
 import { WalletContext } from "./Polaris";
+import { CopyButton, RiskNote } from "./States";
 import { resetCreateDraft, SUPPLY_PRESETS, TOKEN_DECIMALS, useCreateDraft, VESTING_OPTIONS } from "./CreateFlow";
 import { artworkFileProblem, uploadArtwork, uploadMetadata } from "./upload";
 import { createGiwaPublicClient, GIWA_CHAIN_ID } from "../../lib/live/giwa";
@@ -50,7 +50,6 @@ function socialUrl(value: string, kind: "website" | "x" | "telegram") {
  * page redirects to the new token's Trade screen by its deployed address.
  */
 export default function CreateWizard() {
-  const router = useRouter();
   const [draft, updateDraft] = useCreateDraft();
   const { name, symbol, description, totalSupply, website, twitter, telegram, metadataURI, artworkUrl, vestingDays, revokeFreeze, revokeMint, revokeMetadata } = draft;
   const wallet = useContext(WalletContext);
@@ -64,6 +63,7 @@ export default function CreateWizard() {
   const [created, setCreated] = useState<{ token: string; transactionHash: string } | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [dragOver, setDragOver] = useState(false);
 
   // Leaving /create clears the draft, so the next visit starts fresh.
   useEffect(() => () => resetCreateDraft(), []);
@@ -100,15 +100,6 @@ export default function CreateWizard() {
     void loadFees();
     return () => controller.abort();
   }, [step]);
-
-  // Redirect to the deployed token's Trade screen after a confirmed launch.
-  useEffect(() => {
-    if (!created) return;
-    const timer = window.setTimeout(() => {
-      router.push(`/trade?token=${created.token}`);
-    }, 3000);
-    return () => window.clearTimeout(timer);
-  }, [created, router]);
 
   const supplyValue = Number(totalSupply.replace(/[,\s]/g, ""));
   const supplyReadout = Number.isFinite(supplyValue) && supplyValue > 0 ? supplyValue.toLocaleString("en-US") : "—";
@@ -273,17 +264,30 @@ export default function CreateWizard() {
   }
 
   if (created) {
+    const shareUrl = `${typeof window === "undefined" ? "" : window.location.origin}/trade?token=${created.token}`;
     return (
       <div className="studio-stack">
-        <div className="studio-card">
+        <div className="studio-card create-success-card">
           <div className="create-success" role="status">
             <span className="create-success-icon" aria-hidden="true">✓</span>
             <div>
               <b>Token created successfully</b>
-              <p>Deployment is confirmed on GIWA Sepolia. Opening the Trade screen for your new token…</p>
-              <p className="create-success-line"><span>Token</span><Link className="explorer-link" href={`/trade?token=${created.token}`}>{shortAddress(created.token)}</Link></p>
-              <p className="create-success-line"><span>Receipt</span><code title={created.transactionHash}>{shortAddress(created.transactionHash)}</code><Link className="explorer-link" href={`https://sepolia-explorer.giwa.io/tx/${created.transactionHash}`} target="_blank" rel="noreferrer">Explorer ↗</Link></p>
-              <p><Link className="home-cta primary" href={`/trade?token=${created.token}`}>Open Trade now</Link></p>
+              <p>Your launch is confirmed on GIWA Sepolia. Share the link, open the curve on Trade, or find it on Launches.</p>
+              <dl className="review-rows success-rows">
+                <dt>Contract address</dt><dd><code title={created.token}>{created.token}</code></dd>
+                <dt>Receipt</dt><dd><code title={created.transactionHash}>{shortAddress(created.transactionHash)}</code></dd>
+                <dt>Share link</dt><dd><code className="share-link">{shareUrl || `/trade?token=${created.token}`}</code></dd>
+              </dl>
+              <div className="success-actions">
+                <Link className="home-cta primary" href={`/trade?token=${created.token}`}>View on Trade</Link>
+                <Link className="home-cta secondary" href={`/launch/91342/${created.token}`}>Token page</Link>
+                <Link className="home-cta secondary" href="/launches">Open Launches</Link>
+              </div>
+              <div className="success-copy">
+                <CopyButton value={created.token} label="Copy contract address" />
+                <CopyButton value={shareUrl || `/trade?token=${created.token}`} label="Copy share link" />
+                <a className="home-cta secondary" href={`https://sepolia-explorer.giwa.io/address/${created.token}`} target="_blank" rel="noreferrer">Explorer ↗</a>
+              </div>
             </div>
           </div>
         </div>
@@ -293,6 +297,7 @@ export default function CreateWizard() {
 
   return (
     <div className="studio-stack">
+      <RiskNote context="A confirmed launch deploys a real contract on GIWA Sepolia testnet. A launch is not an audit or a promise of value." />
       <ol className="wizard-progress" aria-label="Create token steps">
         {STEPS.map((item) => (
           <li key={item.id}>
@@ -315,9 +320,9 @@ export default function CreateWizard() {
             <section className="studio-card">
               <div className="studio-card-head"><span className="studio-step">01</span><div><h3>Token basics</h3><p>Name, symbol and an optional image for your launch.</p></div></div>
               <div className="studio-fields">
-                <label>Token name<input value={name} maxLength={32} onChange={(event) => { updateDraft({ name: event.target.value }); setStepError(""); }} placeholder="Aurora Fund"/><small>2 to 32 characters.</small></label>
-                <label>Symbol<input value={symbol} maxLength={10} onChange={(event) => { updateDraft({ symbol: event.target.value.toUpperCase() }); setStepError(""); }} placeholder="AUR"/><small>3 to 10 letters or digits.</small></label>
-                <label>Description<span className="studio-optional">Optional</span><textarea value={description} maxLength={500} onChange={(event) => updateDraft({ description: event.target.value })} placeholder="What the launch is for"/><small>{description.length}/500</small></label>
+                <label>Token name<input value={name} maxLength={32} onChange={(event) => { updateDraft({ name: event.target.value }); setStepError(""); }} placeholder="Aurora Fund" title="2 to 32 characters. Example: Aurora Fund"/><small>2 to 32 characters. Example: Aurora Fund.</small></label>
+                <label>Symbol<input value={symbol} maxLength={10} onChange={(event) => { updateDraft({ symbol: event.target.value.toUpperCase() }); setStepError(""); }} placeholder="AUR" title="3 to 10 letters or digits. Example: AUR"/><small>3 to 10 letters or digits. Example: AUR. It appears as $AUR on cards.</small></label>
+                <label>Description<span className="studio-optional">Optional</span><textarea value={description} maxLength={500} onChange={(event) => updateDraft({ description: event.target.value })} placeholder="What the launch is for. Example: A community token for Aurora backers." title="Up to 500 characters. Shown on the token card and Trade page."/><small>{description.length}/500 · Shown on the token card and Trade page.</small></label>
                 {artworkUrl ? (
                   <div className="artwork-preview">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -326,14 +331,22 @@ export default function CreateWizard() {
                     <button type="button" className="secondary-button" onClick={() => updateDraft({ artworkUrl: "", artworkPublicId: "" })} disabled={uploadBusy}>Remove</button>
                   </div>
                 ) : (
-                  <label className="uploader">
-                    <b>{uploadBusy ? "Waiting for wallet and storage…" : "Choose image"}</b>
-                    <span>PNG or JPG · up to 10 MB · wallet approval required</span>
+                  <label
+                    className={`uploader${dragOver ? " dragging" : ""}${uploadBusy ? " busy" : ""}`}
+                    title="PNG or JPG up to 10 MB. Drop a file here or tap to choose. Your wallet signs the file hash; no transaction is sent."
+                    onDragOver={(event) => { event.preventDefault(); if (!uploadBusy) setDragOver(true); }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={(event) => { event.preventDefault(); setDragOver(false); if (uploadBusy) return; const file = event.dataTransfer.files?.[0]; if (file) void chooseArtwork(file); }}
+                  >
+                    <b>{uploadBusy ? "Waiting for wallet and storage…" : dragOver ? "Drop the image to upload" : "Choose or drop an image"}</b>
+                    <span>PNG or JPG · up to 10 MB · optional · your wallet signs the file hash</span>
                     <input type="file" accept="image/png,image/jpeg" disabled={uploadBusy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void chooseArtwork(file); }}/>
+                    {uploadBusy && <i className="upload-progress" aria-hidden="true" />}
                   </label>
                 )}
                 {uploadError && <p className="form-error" role="alert">{uploadError}</p>}
-                {!wallet.address && <p className="form-hint">Only a connected wallet can upload files. The wallet signs the file hash before storage accepts it.</p>}
+                {!wallet.address && <p className="form-hint">Image upload is optional. To add an image, connect a wallet first. The wallet signs the file hash before storage accepts it. No transaction is sent.</p>}
+                {wallet.address && !artworkUrl && <p className="form-hint">You can also skip the image and launch without one. A wallet signature proves you added the file; it costs no gas.</p>}
               </div>
             </section>
           )}
@@ -342,13 +355,13 @@ export default function CreateWizard() {
             <section className="studio-card">
               <div className="studio-card-head"><span className="studio-step">02</span><div><h3>Supply &amp; links</h3><p>Set the metadata supply and optional links.</p></div></div>
               <div className="studio-fields">
-                <label>Total supply<input value={totalSupply} inputMode="numeric" onChange={(event) => { updateDraft({ totalSupply: event.target.value.replace(/[^0-9,]/g, "") }); setStepError(""); }} placeholder="1000000000"/></label>
+                <label>Total supply<input value={totalSupply} inputMode="numeric" onChange={(event) => { updateDraft({ totalSupply: event.target.value.replace(/[^0-9,]/g, "") }); setStepError(""); }} placeholder="1000000000" title="A whole number above zero. Example: 1000000000 (1 billion)."/><small>Whole number above zero. Example: 1000000000. Pick a preset or type your own.</small></label>
                 <div className="supply-presets">{SUPPLY_PRESETS.map((value) => <button type="button" key={value} className={totalSupply.replace(/[,\s]/g, "") === value ? "active" : ""} onClick={() => updateDraft({ totalSupply: value })}>{presetLabel(value)}</button>)}</div>
                 <div className="studio-readout"><span>Total supply</span><b>{supplyReadout}</b></div>
                 <div className="studio-readout"><span>Decimals</span><b>{TOKEN_DECIMALS}</b></div>
-                <label>Website<input value={website} maxLength={300} onChange={(event) => updateDraft({ website: event.target.value })} placeholder="polaris.finance"/></label>
-                <label>X<input value={twitter} maxLength={300} onChange={(event) => updateDraft({ twitter: event.target.value })} placeholder="@polaris"/></label>
-                <label>Telegram<input value={telegram} maxLength={300} onChange={(event) => updateDraft({ telegram: event.target.value })} placeholder="@polaris"/></label>
+                <label>Website<span className="studio-optional">Optional</span><input value={website} maxLength={300} onChange={(event) => updateDraft({ website: event.target.value })} placeholder="polaris.finance" title="Example: polaris.finance or https://polaris.finance"/><small>Example: polaris.finance. https:// is added for you.</small></label>
+                <label>X<span className="studio-optional">Optional</span><input value={twitter} maxLength={300} onChange={(event) => updateDraft({ twitter: event.target.value })} placeholder="@polaris" title="Example: @polaris or a full x.com link"/><small>Example: @polaris or a full x.com link.</small></label>
+                <label>Telegram<span className="studio-optional">Optional</span><input value={telegram} maxLength={300} onChange={(event) => updateDraft({ telegram: event.target.value })} placeholder="@polaris" title="Example: @polaris or a full t.me link"/><small>Example: @polaris or a full t.me link.</small></label>
                 <p className="studio-note">A bare handle becomes a full URL. Spaces are not allowed. Supply and decimals are stored in the token metadata. The verified V4 Config sets the on-chain supply.</p>
               </div>
             </section>
@@ -359,7 +372,7 @@ export default function CreateWizard() {
               <section className="studio-card">
                 <div className="studio-card-head"><span className="studio-step">03</span><div><h3>Launchpad &amp; vesting</h3><p>Choose the vesting period and review the curve pool.</p></div></div>
                 <div className="studio-fields">
-                  <label>Vesting duration<select value={String(vestingDays)} onChange={(event) => updateDraft({ vestingDays: Number(event.target.value) })}>{VESTING_OPTIONS.map((days) => <option key={days} value={days}>{days} days</option>)}</select><small>Sent with the launch request. The on-chain release schedule follows the verified Config.</small></label>
+                  <label>Vesting duration<select value={String(vestingDays)} onChange={(event) => updateDraft({ vestingDays: Number(event.target.value) })} title="How long the vesting period lasts, in days.">{VESTING_OPTIONS.map((days) => <option key={days} value={days}>{days} days</option>)}</select><small>Sent with the launch request. The on-chain release schedule follows the verified Config. 30 days is a common choice for a first launch.</small></label>
                   <div className="studio-readout"><span>Curve pool</span><b>V4 bonding curve · WETH</b></div>
                   <div className="studio-readout"><span>Migration target</span><b>6.5 WETH</b></div>
                   <p className="studio-note">The launch uses the registered Standard Config on GIWA Sepolia. The curve price starts from the Config start point and rises as people buy.</p>
@@ -408,7 +421,7 @@ export default function CreateWizard() {
               <div className="fee-estimate">
                 <b>Fee and gas estimate</b>
                 {feeError && <p className="form-error">{feeError}</p>}
-                {!fees && !feeError && <p className="studio-note">Reading the Standard Config fee and the GIWA Sepolia gas price…</p>}
+                {!fees && !feeError && <p className="studio-note">Reading the Standard Config fee and the GIWA Sepolia gas price. This takes a moment.</p>}
                 {fees && (
                   <>
                     <dl className="review-rows">

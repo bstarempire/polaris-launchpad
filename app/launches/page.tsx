@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { AppShell, WalletContext } from "../components/Polaris";
 import { LiveLaunchCard, type LiveLaunchRecord } from "../components/TokenCard";
+import { CardSkeletons, EmptyState, LoadingNote, RiskNote, usePersistentChoice } from "../components/States";
 
 type LiveLaunchResponse = {
   status: "ready" | "blocked";
@@ -17,6 +18,7 @@ type LiveLaunchResponse = {
 
 const FILTERS = ["All", "Live", "Upcoming", "Graduated", "Verified", "Mine"] as const;
 type Filter = (typeof FILTERS)[number];
+const FILTER_STORAGE_KEY = "polaris-launch-filter-v1";
 
 export default function LaunchesPage() {
   return (
@@ -28,7 +30,7 @@ export default function LaunchesPage() {
 
 function LaunchesContent() {
   const wallet = useContext(WalletContext);
-  const [filter, setFilter] = useState<Filter>("All");
+  const [filter, setFilter] = usePersistentChoice<Filter>(FILTER_STORAGE_KEY, "All", FILTERS);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<LiveLaunchRecord[]>([]);
   const [coverage, setCoverage] = useState<LiveLaunchResponse["coverage"]>();
@@ -86,6 +88,14 @@ function LaunchesContent() {
   const graduatedCount = items.filter((launch) => launch.status === "MIGRATED" || launch.curveStatus === 3).length;
   const verifiedCount = items.filter((launch) => launch.verified === true).length;
 
+  // Stats always show a number or a loader; a blocked index shows 0 with a note.
+  const stats = [
+    { label: "Indexed launches", value: items.length, note: "Factory launches found in the scanned range" },
+    { label: "Live curves", value: liveCount, note: "Curves in the trading state now" },
+    { label: "Graduated", value: graduatedCount, note: "Curves migrated to a pool" },
+    { label: "Verified reads", value: verifiedCount, note: "Factory, metadata and curve all read" },
+  ];
+
   return (
     <div className="page discover-page">
       <section className="launchpad-head">
@@ -95,15 +105,23 @@ function LaunchesContent() {
         <div className="launchpad-actions">
           <Link className="home-cta primary" href="/create">Create Token</Link>
           <Link className="home-cta secondary" href="/trade">Open Trade</Link>
+          <Link className="home-cta secondary" href="/help">How launches work</Link>
         </div>
       </section>
 
       <section className="launchpad-stats" aria-label="Launch totals">
-        <div className="launchpad-stat"><span>Indexed launches</span><b>{state === "ready" ? items.length : "—"}</b></div>
-        <div className="launchpad-stat"><span>Live curves</span><b>{state === "ready" ? liveCount : "—"}</b></div>
-        <div className="launchpad-stat"><span>Graduated</span><b>{state === "ready" ? graduatedCount : "—"}</b></div>
-        <div className="launchpad-stat"><span>Verified reads</span><b>{state === "ready" ? verifiedCount : "—"}</b></div>
+        {stats.map((stat) => (
+          <div className="launchpad-stat" key={stat.label}>
+            <span>{stat.label}</span>
+            {state === "loading"
+              ? <b className="stat-loading" aria-busy="true"><i className="skeleton skeleton-number" aria-hidden="true" /></b>
+              : <b>{state === "ready" ? stat.value : 0}</b>}
+            <small>{state === "blocked" ? "Index unavailable now. Counts show 0 until the next read." : stat.note}</small>
+          </div>
+        ))}
       </section>
+
+      <RiskNote context="Tokens created here are test tokens. Anyone can launch a token, and prices can move by a large amount." />
 
       <section className="feed">
         <div className="discover-controls">
@@ -128,37 +146,55 @@ function LaunchesContent() {
               </button>
             ))}
           </div>
+          {state === "ready" && (
+            <p className="result-count" role="status">
+              <b>{filtered.length}</b> {filtered.length === 1 ? "launch" : "launches"} shown
+              {filtered.length !== items.length ? ` of ${items.length}` : ""}
+              {filter !== "All" ? ` · filter: ${filter}` : ""}
+              {query.trim() ? ` · search: “${query.trim()}”` : ""}
+            </p>
+          )}
         </div>
 
-        {state === "loading" && <div className="live-status">Reading the launch index from GIWA Sepolia… No sample records are shown.</div>}
+        {state === "loading" && (
+          <>
+            <LoadingNote label="Scanning the GIWA Sepolia launch index. No sample records are shown." />
+            <CardSkeletons count={6} />
+          </>
+        )}
         {state === "blocked" && (
-          <div className="live-status blocked">
-            <b>Launch index unavailable</b>
-            <p>{error}</p>
-            <button className="secondary-button" onClick={() => setReloadKey((key) => key + 1)}>Retry live index</button>
-          </div>
+          <EmptyState icon="⚠" tone="blocked" title="Launch index unavailable" body={`${error} Retry to scan the index again.`}>
+            <button className="home-cta primary" onClick={() => setReloadKey((key) => key + 1)}>Retry live index</button>
+            <Link className="home-cta secondary" href="/help">View help</Link>
+          </EmptyState>
         )}
         {state === "ready" && filter === "Upcoming" && (
-          <div className="empty-state">
-            <b>No upcoming launches</b>
-            <p>The GIWA launch factory has no scheduled launch feature. A launch appears here when it is created on-chain.</p>
-          </div>
+          <EmptyState icon="◷" title="No scheduled launches" body="The GIWA launch factory has no scheduled launch feature. A new launch appears here as soon as it is created on-chain.">
+            <Link className="home-cta primary" href="/create">Create a Token</Link>
+            <Link className="home-cta secondary" href="/help#graduation">How graduation works</Link>
+          </EmptyState>
         )}
         {state === "ready" && filter === "Mine" && !wallet.address && (
-          <div className="empty-state">
-            <b>Connect a wallet to see your launches</b>
-            <p>Your launches are filtered by the connected wallet address.</p>
-          </div>
+          <EmptyState icon="⬡" title="Connect a wallet to see your launches" body="Polaris filters launches by the connected wallet address. No wallet data is shown until you connect on GIWA Sepolia.">
+            <button className="home-cta primary" onClick={() => wallet.connect()} disabled={wallet.connecting}>{wallet.connecting ? "Connecting…" : "Connect wallet"}</button>
+            <Link className="home-cta secondary" href="/get-started">Get started</Link>
+          </EmptyState>
         )}
         {state === "ready" && filter !== "Upcoming" && !(filter === "Mine" && !wallet.address) && filtered.length === 0 && (
-          <div className="empty-state">
-            <b>No indexed launch matches this view</b>
-            <p>{items.length === 0 ? "The index is ready and holds no launch in the scanned range." : "Change the search text or choose another filter."}</p>
-            <div className="empty-actions">
-              <button onClick={() => { setFilter("All"); setQuery(""); }}>Clear filters</button>
-              <button onClick={() => setReloadKey((key) => key + 1)}>Refresh live index</button>
-            </div>
-          </div>
+          items.length === 0
+            ? (
+              <EmptyState icon="✦" title="No live launch yet" body="The index is ready and holds no launch in the scanned range on GIWA Sepolia. Be the first to launch a token.">
+                <Link className="home-cta primary" href="/create">Create the first token</Link>
+                <Link className="home-cta secondary" href="/help#create">How to create a token</Link>
+              </EmptyState>
+            )
+            : (
+              <EmptyState icon="⌕" title="No launch matches this view" body="Change the search text or choose another filter. The full index is still available.">
+                <button className="home-cta primary" onClick={() => { setFilter("All"); setQuery(""); }}>Clear filters</button>
+                <button className="home-cta secondary" onClick={() => setReloadKey((key) => key + 1)}>Refresh live index</button>
+                <Link className="home-cta secondary" href="/help">View help</Link>
+              </EmptyState>
+            )
         )}
         {state === "ready" && filter !== "Upcoming" && filtered.length > 0 && (
           <>

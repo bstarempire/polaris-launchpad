@@ -71,8 +71,8 @@ function launchStatus(launch: LiveLaunchRecord) {
 export function LiveLaunchCard({ launch }: { launch: LiveLaunchRecord }) {
   const spot = launch.spotPrice ? Number(launch.spotPrice) : null;
   const spotText = spot && Number.isFinite(spot)
-    ? spot.toLocaleString(undefined, { maximumFractionDigits: spot < 0.001 ? 10 : 6 })
-    : "—";
+    ? `${spot.toLocaleString(undefined, { maximumFractionDigits: spot < 0.001 ? 10 : 6 })} WETH`
+    : "Spot not read";
   const progress = launch.baseReserve && launch.quoteReserve && launch.migrationQuoteThreshold
     ? (() => {
       const target = Number(launch.migrationQuoteThreshold);
@@ -81,16 +81,16 @@ export function LiveLaunchCard({ launch }: { launch: LiveLaunchRecord }) {
     })()
     : null;
   const status = launchStatus(launch);
-  const symbol = launch.symbol ?? "—";
+  const symbol = launch.symbol ?? "";
   return (
     <article className="token-card live-launch-card">
       <div className="launch-card-top">
         <span className="token-mark launch-logo" style={{ "--token": "#63dcca" } as CSSProperties} aria-hidden="true">
-          <i>{symbol === "—" ? "0x" : symbol.slice(0, 2)}</i>
+          <i>{symbol ? symbol.slice(0, 2) : "0x"}</i>
         </span>
         <div className="launch-card-name">
           <b>{launch.name ?? "Name unavailable"}</b>
-          <small>{symbol} · Config #{launch.configId}</small>
+          <small>{symbol || "Ticker not read"} · Config #{launch.configId}</small>
         </div>
         <span className={`launch-status ${status.tone}`}>{status.label}</span>
       </div>
@@ -102,10 +102,10 @@ export function LiveLaunchCard({ launch }: { launch: LiveLaunchRecord }) {
       </div>
       <div className="card-metrics">
         <span>
-          Spot<b>{spotText} WETH</b>
+          Spot<b>{spotText}</b>
         </span>
         <span>
-          Progress<b>{progress === null ? "—" : `${progress.toFixed(1)}%`}</b>
+          Progress<b>{progress === null ? "Not read" : `${progress.toFixed(1)}%`}</b>
         </span>
       </div>
       {progress !== null && <Progress value={progress} />}

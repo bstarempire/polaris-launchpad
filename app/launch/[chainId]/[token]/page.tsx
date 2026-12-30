@@ -39,6 +39,7 @@ import {
 } from "../../../../lib/live/giwa";
 import { Address as AddressControl, StatusBadge } from "../../../components/ui";
 import CandleChart from "../../../components/CandleChart";
+import { DetailSkeleton, EmptyState, RiskNote, rememberRecentToken } from "../../../components/States";
 
 type LiveLaunch = {
   status: "ready" | "blocked";
@@ -285,7 +286,7 @@ function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
       <aside className="trade-panel">
         <div className="trade-tabs">{["Buy","Sell"].map(item=><button className={side===item?"active":""} onClick={()=>setSide(item)} key={item}>{item}</button>)}</div>
         <p className="panel-note">DEMO sample · no quote, balance or transaction is available.</p>
-        <div className="quote-lines"><span>Expected receive<b>—</b></span><span>Fee<b>—</b></span><span>Slippage<b>—</b></span></div>
+        <div className="quote-lines"><span>Expected receive<b>Not available</b></span><span>Fee<b>Not available</b></span><span>Slippage<b>Not available</b></span></div>
         <button className="review-button" disabled>DEMO only · trading disabled</button>
         <div className="graduation"><span>Sample curve progress</span><b>{token.progress}% · illustrative</b><Progress value={token.progress}/><small>{token.phase}</small></div>
       </aside>
@@ -313,6 +314,11 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
   const [quoteState, setQuoteState] = useState<"idle" | "loading" | "ready" | "blocked">("idle");
   const [quoteError, setQuoteError] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
+
+  // Save this token so the Trade picker can show it under Recent.
+  useEffect(() => {
+    rememberRecentToken(tokenAddress);
+  }, [tokenAddress]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -675,8 +681,9 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
     : 0;
   const progressLabel = launch && migrationTargetRaw > BigInt(0) ? `${curveProgress.toFixed(1)}% of target` : "Target not in Config";
   const pendingApproval = review?.approvalPlans.some((item) => item.transactions.length > 0) ?? false;
+  if (loadState === "loading") return <DetailSkeleton />;
   return <div className="page detail-page">
-    {loadState==="loading"?<div className="live-status">Loading indexed token and on-chain V4 state from GIWA Sepolia…</div>:loadState==="blocked"?<div className="live-status blocked"><b>Live token unavailable</b><p>{loadError}</p><p>No DEMO token or trade target was substituted.</p><button className="secondary-button" onClick={()=>setReloadKey(key=>key+1)}>Retry live read</button></div>:launch&&<>
+    {loadState==="blocked"?<div className="live-status blocked"><b>Live token unavailable</b><p>{loadError}</p><p>No DEMO token or trade target was substituted.</p><button className="secondary-button" onClick={()=>setReloadKey(key=>key+1)}>Retry live read</button></div>:launch&&<>
       <div className="detail-head">
         <div className="identity">
           <span className="token-mark launch-mark"><i>{launch.token.symbol.slice(0,1)}</i></span>
@@ -690,9 +697,9 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
           </div>
         </div>
         <div className="detail-stats token-stats">
-          <div><span>Spot price</span><b>{spotPrice} {launch.quoteToken.symbol}</b></div>
-          <div><span>Market cap · supply × reserves</span><b>{formatCompact(launch.marketCapQuote)} {launch.marketCapQuote ? launch.quoteToken.symbol : "—"}</b></div>
-          <div><span>Volume · {launch.tradeCount ?? 0} trade{(launch.tradeCount ?? 0) === 1 ? "" : "s"}</span><b>{formatCompact(launch.volumeQuote)} {launch.volumeQuote ? launch.quoteToken.symbol : "—"}</b></div>
+          <div><span>Spot price</span><b>{spotPrice === "—" ? "No reserves yet" : `${spotPrice} ${launch.quoteToken.symbol}`}</b></div>
+          <div><span>Market cap · supply × reserves</span><b>{launch.marketCapQuote ? `${formatCompact(launch.marketCapQuote)} ${launch.quoteToken.symbol}` : "Not available yet"}</b></div>
+          <div><span>Volume · {launch.tradeCount ?? 0} trade{(launch.tradeCount ?? 0) === 1 ? "" : "s"}</span><b>{(launch.tradeCount ?? 0) === 0 ? "No trades yet" : launch.volumeQuote ? `${formatCompact(launch.volumeQuote)} ${launch.quoteToken.symbol}` : "Not available"}</b></div>
           <div title={launch.priceChange24hReason ?? "Change between the trade 24 hours ago and the latest trade."}><span>24h change</span><b className={launch.priceChange24h == null ? "" : launch.priceChange24h >= 0 ? "positive" : "negative"}>{launch.priceChange24h == null ? "Not enough data" : `${launch.priceChange24h >= 0 ? "+" : ""}${launch.priceChange24h.toFixed(2)}%`}</b></div>
         </div>
       </div>
@@ -754,26 +761,28 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
           <button type="button" className="trade-panel-toggle" onClick={()=>setPanelOpen(!panelOpen)} aria-expanded={panelOpen} aria-controls="trade-panel-body">{panelOpen?"Hide trade":"Show trade"}</button>
         </div>
         <div className="trade-panel-body" id="trade-panel-body">
-        <label>Amount <small>{side==="Buy"?launch.quoteToken.symbol:launch.token.symbol} · balance {quote?.inputBalanceText ? `${formatCompact(quote.inputBalanceText)} ${quote.inputSymbol ?? ""}` : wallet.address ? "…" : "connect wallet"}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
+        <label>Amount <small>{side==="Buy"?launch.quoteToken.symbol:launch.token.symbol} · balance {quote?.inputBalanceText ? `${formatCompact(quote.inputBalanceText)} ${quote.inputSymbol ?? ""}` : wallet.address ? "reading balance" : "connect wallet"}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
         <div className="quick-amounts">{([25,50,100] as const).map(percent=><button type="button" key={percent} onClick={()=>usePercent(percent)}>{percent}%</button>)}</div>
         <div className="slippage-row"><span>Slippage</span>{([["0.5%",50],["1%",100],["2%",200]] as const).map(([label,bps])=><button type="button" key={bps} className={slippageBps===bps?"active":""} aria-pressed={slippageBps===bps} onClick={()=>{setSlippageBps(bps);setReview(null);setMessage("")}}>{label}</button>)}</div>
         <div className="quote-lines">
-          <span>{side==="Buy"?"Estimated tokens received":`Estimated ${launch.quoteToken.symbol} received`}<b>{quote?.quote?`${formatCompact(quote.quote.amountOutText)} ${quote.outputSymbol??""}`:"—"}</b></span>
-          <span>Minimum receive · {(slippageBps/100).toFixed(slippageBps%100===0?0:1)}% slippage<b>{quote?.quote?`${formatCompact(quote.quote.minimumAmountOutText)} ${quote.outputSymbol??""}`:"—"}</b></span>
-          <span>Price impact<b>{quote?.priceImpactPct===null||quote?.priceImpactPct===undefined?"—":`${quote.priceImpactPct.toFixed(2)}%`}</b></span>
-          <span>Curve fee<b>{quote?.quote?`${formatCompact(quote.quote.feeText)} ${quote.inputSymbol??""}`:"—"}</b></span>
+          <span>{side==="Buy"?"Estimated tokens received":`Estimated ${launch.quoteToken.symbol} received`}<b>{quote?.quote?`${formatCompact(quote.quote.amountOutText)} ${quote.outputSymbol??""}`:amount.trim()?"Waiting for quote":"Enter an amount"}</b></span>
+          <span>Minimum receive · {(slippageBps/100).toFixed(slippageBps%100===0?0:1)}% slippage<b>{quote?.quote?`${formatCompact(quote.quote.minimumAmountOutText)} ${quote.outputSymbol??""}`:"Set by quote"}</b></span>
+          <span>Price impact<b>{quote?.priceImpactPct===null||quote?.priceImpactPct===undefined?"Set by quote":`${quote.priceImpactPct.toFixed(2)}%`}</b></span>
+          <span>Curve fee<b>{quote?.quote?`${formatCompact(quote.quote.feeText)} ${quote.inputSymbol??""}`:"Set by quote"}</b></span>
         </div>
         {quoteState==="loading"&&<p className="panel-note">Reading a live quote from the GIWA curve…</p>}
         {quoteState!=="loading"&&quoteError&&<div className="live-status blocked" role="alert">{quoteError}</div>}
-        {quote?.priceImpactWarning&&<div className="live-status blocked" role="alert"><b>High price impact</b><p>This order moves the price by {quote.priceImpactPct?.toFixed(2)}%, above the {quote.impactWarningPct??5}% warning level. Reduce the amount or check the curve reserves.</p></div>}
         {quote?.quote?.note&&<p className="panel-note">{quote.quote.note}</p>}
         {!launch.tradeCandidate&&<div className="live-status blocked">{launch.executionReason||"Live trading is disabled for this curve state."}</div>}
-        {!wallet.address||wallet.chainId!==GIWA_CHAIN_ID?<div className="live-status">Connect a wallet on GIWA Sepolia (chain 91342) to prepare and confirm a live trade.</div>:null}
+        {!wallet.address||wallet.chainId!==GIWA_CHAIN_ID?<div className="live-status">Connect a wallet on GIWA Sepolia (chain 91342) to prepare and confirm a live trade. {!wallet.address&&<button type="button" className="inline-connect" onClick={()=>wallet.connect()} disabled={wallet.connecting}>{wallet.connecting?"Connecting…":"Connect wallet"}</button>}</div>:null}
+        {quote?.priceImpactWarning&&<div className="impact-warning" role="alert"><span className="impact-icon" aria-hidden="true">!</span><div><b>High price impact: {quote.priceImpactPct?.toFixed(2)}%</b><p>This order moves the price by more than the {quote.impactWarningPct??5}% warning level. Reduce the amount before you confirm. The trade is not blocked, but you may get much fewer tokens than the spot price suggests.</p></div></div>}
+        <RiskNote context="A trade is final once the wallet confirms it. Check the quote, fee and price impact first." />
         <button className="review-button" onClick={()=>void prepareReview()} disabled={!launch.tradeCandidate||!wallet.address||wallet.chainId!==GIWA_CHAIN_ID||busy||unresolvedTransaction||!amount.trim()||(quoteState==="ready"&&!quote?.quote)}>{busy?"Preparing…":`Confirm ${side}`}</button>
         {unresolvedTransaction&&<div className="live-status blocked">A transaction outcome is unresolved or its receipt did not reconcile. No further trade or approval is allowed in this view. Check the transaction hash before proceeding.</div>}
         {review&&<section className="glass-review" id="review-panel">
           <h4>Review before you sign</h4>
           <p>Authenticated V4 exact-input {review.direction.toLowerCase()} to your connected wallet. No transaction is sent until you choose an action below.</p>
+          {quote?.priceImpactWarning&&<div className="impact-warning" role="alert"><span className="impact-icon" aria-hidden="true">!</span><div><b>High price impact: {quote.priceImpactPct?.toFixed(2)}%</b><p>Reduce the amount if you do not accept this price move.</p></div></div>}
           <pre>{`Network: GIWA Sepolia (${GIWA_CHAIN_ID})
 Curve: ${launch.curveAddress}
 Recipient: ${wallet.address}
@@ -804,7 +813,7 @@ Value: ${(review.plan.transaction.value??BigInt(0)).toString()} wei`}</pre>
 // Content only: the parent route supplies the single AppShell.
 export function TokenTradeContent({ tokenAddress }: { tokenAddress: string }) {
   if (!isAddress(tokenAddress, { strict: false })) {
-    return <div className="page detail-page"><div className="live-status blocked"><b>Token not found</b><p>This route is neither a known DEMO sample nor a valid GIWA Sepolia token address. No fallback token was selected.</p><Link href="/launches">Return to Discover</Link></div></div>;
+    return <div className="page detail-page"><EmptyState icon="⌕" tone="blocked" title="Token not found" body="This is not a valid token contract address. No fallback token was selected."><Link className="home-cta primary" href="/trade">Back to the token picker</Link><Link className="home-cta secondary" href="/launches">Open Launches</Link></EmptyState></div>;
   }
   return <LiveTokenInner tokenAddress={getAddress(tokenAddress.toLowerCase())}/>;
 }
@@ -816,7 +825,7 @@ export default function TokenDetail() {
   const demoToken = TOKENS.find((token) => token.address.toLowerCase() === tokenAddress.toLowerCase());
   if (demoToken) return <DemoTokenDetail token={demoToken}/>;
   if (chainId !== String(GIWA_CHAIN_ID) || !isAddress(tokenAddress, { strict: false })) {
-    return <AppShell><div className="page detail-page"><div className="live-status blocked"><b>Token not found</b><p>This route is neither a known DEMO sample nor a valid GIWA Sepolia token address. No fallback token was selected.</p><Link href="/launches">Return to Discover</Link></div></div></AppShell>;
+    return <AppShell><div className="page detail-page"><EmptyState icon="⌕" tone="blocked" title="Token not found" body="This route is not a valid GIWA Sepolia token address. No fallback token was selected."><Link className="home-cta primary" href="/launches">Open Launches</Link></EmptyState></div></AppShell>;
   }
   return <AppShell><LiveTokenInner tokenAddress={getAddress(tokenAddress.toLowerCase())}/></AppShell>;
 }

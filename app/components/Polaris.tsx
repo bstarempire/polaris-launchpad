@@ -32,7 +32,9 @@ export const WalletContext = createContext<{
   ethBalance: string;
   wethBalance: string;
   network: PolarisNetwork;
-}>({ provider: null, address: "", chainId: null, ethBalance: "", wethBalance: "", network: {} as PolarisNetwork });
+  connect: () => void;
+  connecting: boolean;
+}>({ provider: null, address: "", chainId: null, ethBalance: "", wethBalance: "", network: {} as PolarisNetwork, connect: () => {}, connecting: false });
 
 declare global {
   interface Window {
@@ -228,11 +230,17 @@ function TabIcon({ name }: { name: string }) {
 export function AppFooter() {
   return (
     <footer className="app-footer">
-      <span>Polaris Pad · Launches rise from the dark.</span>
-      <nav aria-label="Legal">
+      <div className="app-footer-about">
+        <b>Polaris Pad</b>
+        <span>Launches rise from the dark. A no-code token launchpad on GIWA Sepolia testnet. Every number is read from the chain, and missing data is shown as missing.</span>
+      </div>
+      <nav aria-label="Footer">
+        <Link href="/help">Help center</Link>
+        <Link href="/get-started">Get started</Link>
         <Link href="/risk">Risk Disclaimer</Link>
         <Link href="/terms">Terms</Link>
         <Link href="/privacy">Privacy</Link>
+        <a href="https://x.com/polaris_pad" target="_blank" rel="noreferrer noopener" aria-label="Polaris on X">X ↗</a>
       </nav>
     </footer>
   );
@@ -607,7 +615,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
         <button className="disconnect" onClick={disconnectWallet}>Disconnect</button>
         <small style={{display:"block",marginTop:"10px",color:"#8f96ad",fontSize:"11px",lineHeight:"1.5"}}>Disconnecting here does not revoke the wallet-site permission inside your wallet app.</small>
       </div>}
-    <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId,ethBalance,wethBalance,network:activeNetwork}}>
+    <WalletContext.Provider value={{provider:provider||providerRef.current,address:walletAddress,chainId,ethBalance,wethBalance,network:activeNetwork,connect:()=>void connectWallet(),connecting:walletBusy}}>
       <main id="main" tabIndex={-1}>
         {children}
       </main>

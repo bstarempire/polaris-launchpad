@@ -98,16 +98,17 @@ export default function LaunchpadView() {
       <section className="launchpad-stats" aria-label="Launch totals">
         <div className="launchpad-stat">
           <span>Total Launches</span>
-          <b>{state === "ready" ? totals.launches : "—"}</b>
+          <b>{state === "ready" ? totals.launches : 0}</b>
+          <small>{state === "blocked" ? "Index unavailable. Counts show 0 until the next read." : "Factory launches in the scanned range"}</small>
         </div>
         <div className="launchpad-stat">
           <span>Featured Launches</span>
-          <b>{state === "ready" ? totals.featured : "—"}</b>
+          <b>{state === "ready" ? totals.featured : 0}</b>
           <small>Three newest indexed launches</small>
         </div>
         <div className="launchpad-stat">
           <span>Live Launches</span>
-          <b>{state === "ready" ? totals.live : "—"}</b>
+          <b>{state === "ready" ? totals.live : 0}</b>
           <small>Curve is trading now</small>
         </div>
       </section>
@@ -178,15 +179,15 @@ export default function LaunchpadView() {
                 <dl className="launch-metrics">
                   <div>
                     <dt>Soft Cap</dt>
-                    <dd title="The on-chain Config has no soft-cap field.">—</dd>
+                    <dd title="The on-chain Config has no soft-cap field.">Not in Config</dd>
                   </div>
                   <div>
                     <dt>Hard Cap</dt>
-                    <dd>{launch.hardCap ? `${launch.hardCap} ${launch.quoteSymbol || "WETH"}` : "—"}</dd>
+                    <dd>{launch.hardCap ? `${launch.hardCap} ${launch.quoteSymbol || "WETH"}` : "Not in Config"}</dd>
                   </div>
                   <div>
                     <dt>Exchange Rate</dt>
-                    <dd>{launch.exchangeRate ? `${launch.exchangeRate} / ${launch.quoteSymbol || "WETH"}` : "—"}</dd>
+                    <dd>{launch.exchangeRate ? `${launch.exchangeRate} / ${launch.quoteSymbol || "WETH"}` : "Not in Config"}</dd>
                   </div>
                 </dl>
 

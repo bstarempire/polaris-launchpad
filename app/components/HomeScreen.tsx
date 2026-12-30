@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { AppShell, WalletContext } from "./Polaris";
 import { LiveLaunchCard, type LiveLaunchRecord } from "./TokenCard";
+import { CardSkeletons, EmptyState, LoadingNote, OnboardingModal, RiskNote, usePersistentChoice } from "./States";
 
 type LaunchResponse = {
   status: "ready" | "blocked";
@@ -25,8 +26,16 @@ const QUICK_TOOLS = [
   { href: "/portfolio?tab=balances", label: "Portfolio", note: "Wallet view", glyph: "◇" },
 ] as const;
 
+const WHY_POLARIS = [
+  { glyph: "◈", title: "Real chain reads", note: "Every launch, reserve and trade comes from GIWA Sepolia. Missing data is shown as missing, never as a sample number." },
+  { glyph: "✦", title: "No-code launch", note: "Create a token in four short steps. Add a name, symbol, supply and optional links. Confirm in your wallet." },
+  { glyph: "✦", title: "Built-in bonding curve", note: "A V4 curve sets the price from real reserves. It graduates when it reaches the migration target." },
+  { glyph: "◉", title: "Clear before you sign", note: "Each trade shows a live quote, the curve fee and a price impact warning before the wallet prompt." },
+] as const;
+
 const FILTERS = ["All", "Live", "Upcoming", "Graduated", "Verified", "Mine"] as const;
 type Filter = (typeof FILTERS)[number];
+const FILTER_STORAGE_KEY = "polaris-launch-filter-v1";
 
 export default function HomeScreen() {
   return (
@@ -44,7 +53,7 @@ function HomeContent() {
   const [coverage, setCoverage] = useState<LaunchResponse["coverage"]>();
   const [verifiedNote, setVerifiedNote] = useState("");
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("All");
+  const [filter, setFilter] = usePersistentChoice<Filter>(FILTER_STORAGE_KEY, "All", FILTERS);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -90,6 +99,7 @@ function HomeContent() {
 
   return (
     <div className="page home-page">
+      <OnboardingModal />
       <section className="home-hero" aria-labelledby="home-hero-title">
         <div className="home-hero-copy">
           <span className="eyebrow">GIWA SEPOLIA · LIVE LAUNCHPAD</span>
@@ -161,33 +171,53 @@ function HomeContent() {
               </button>
             ))}
           </div>
+          {state === "ready" && (
+            <p className="result-count" role="status">
+              <b>{filtered.length}</b> {filtered.length === 1 ? "launch" : "launches"} shown
+              {filtered.length !== items.length ? ` of ${items.length}` : ""}
+              {filter !== "All" ? ` · filter: ${filter}` : ""}
+            </p>
+          )}
         </div>
 
-        {state === "loading" && <div className="live-status">Reading live launches from GIWA Sepolia…</div>}
+        {state === "loading" && (
+          <>
+            <LoadingNote label="Scanning live launches on GIWA Sepolia. No sample records are shown." />
+            <CardSkeletons count={4} />
+          </>
+        )}
         {state === "blocked" && (
-          <div className="live-status blocked">
-            <b>Launch index unavailable</b>
-            <p>{error}</p>
-            <button className="secondary-button" onClick={() => setReloadKey((key) => key + 1)}>Try again</button>
-          </div>
+          <EmptyState icon="⚠" tone="blocked" title="Launch index unavailable" body={`${error} Try again in a moment.`}>
+            <button className="home-cta primary" onClick={() => setReloadKey((key) => key + 1)}>Try again</button>
+            <Link className="home-cta secondary" href="/help">View help</Link>
+          </EmptyState>
         )}
         {state === "ready" && filter === "Upcoming" && (
-          <div className="empty-state">
-            <b>No upcoming launches</b>
-            <p>The GIWA launch factory has no scheduled launch feature. A launch appears here when it is created on-chain.</p>
-          </div>
+          <EmptyState icon="◷" title="No scheduled launches" body="The GIWA launch factory has no scheduled launch feature. A launch appears here when it is created on-chain.">
+            <Link className="home-cta primary" href="/create">Create a Token</Link>
+            <Link className="home-cta secondary" href="/help#graduation">How graduation works</Link>
+          </EmptyState>
         )}
         {state === "ready" && filter === "Mine" && !wallet.address && (
-          <div className="empty-state">
-            <b>Connect a wallet to see your launches</b>
-            <p>Your launches are filtered by the connected wallet address.</p>
-          </div>
+          <EmptyState icon="⬡" title="Connect a wallet to see your launches" body="Polaris filters launches by the connected wallet address.">
+            <button className="home-cta primary" onClick={() => wallet.connect()} disabled={wallet.connecting}>{wallet.connecting ? "Connecting…" : "Connect wallet"}</button>
+            <Link className="home-cta secondary" href="/get-started">Get started</Link>
+          </EmptyState>
         )}
         {state === "ready" && filter !== "Upcoming" && !(filter === "Mine" && !wallet.address) && filtered.length === 0 && (
-          <div className="empty-state">
-            <b>No launch matches this view</b>
-            <p>{items.length === 0 ? "The index is ready and holds no launch in the scanned range." : "Change the search text or choose another filter."}</p>
-          </div>
+          items.length === 0
+            ? (
+              <EmptyState icon="✦" title="No live launch yet" body="The index is ready and holds no launch in the scanned range on GIWA Sepolia. Be the first to launch a token.">
+                <Link className="home-cta primary" href="/create">Create the first token</Link>
+                <Link className="home-cta secondary" href="/help#create">How to create a token</Link>
+              </EmptyState>
+            )
+            : (
+              <EmptyState icon="⌕" title="No launch matches this view" body="Change the search text or choose another filter.">
+                <button className="home-cta primary" onClick={() => { setFilter("All"); setQuery(""); }}>Clear filters</button>
+                <button className="home-cta secondary" onClick={() => setReloadKey((key) => key + 1)}>Refresh</button>
+              </EmptyState>
+            )
         )}
         {state === "ready" && filter !== "Upcoming" && filtered.length > 0 && (
           <>
@@ -201,6 +231,23 @@ function HomeContent() {
             </div>
           </>
         )}
+      </section>
+
+      <section className="home-section why-polaris" aria-labelledby="why-title">
+        <div className="home-section-head">
+          <span className="eyebrow">WHY POLARIS</span>
+          <h2 id="why-title">A launchpad that shows its sources</h2>
+        </div>
+        <div className="why-grid">
+          {WHY_POLARIS.map((item) => (
+            <article className="why-card" key={item.title}>
+              <span className="why-glyph" aria-hidden="true">{item.glyph}</span>
+              <b>{item.title}</b>
+              <p>{item.note}</p>
+            </article>
+          ))}
+        </div>
+        <RiskNote context="Polaris Pad runs on GIWA Sepolia testnet. Tokens have no guaranteed value." />
       </section>
 
       <footer className="home-footer">
@@ -220,7 +267,7 @@ function HomeContent() {
           <div>
             <b>Learn</b>
             <Link href="/get-started">Get started</Link>
-            <Link href="/help">Help</Link>
+            <Link href="/help">Help center</Link>
             <Link href="/settings">Settings</Link>
           </div>
           <div>
