@@ -395,6 +395,47 @@
   color: #ffce7a;
 }
 
+.trade-asset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 6px;
+  color: #8f96ad;
+  font-size: 11px;
+}
+
+.trade-asset-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.trade-asset-toggle button {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #b9bfd3;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trade-asset-toggle button.active {
+  background: rgba(111, 221, 205, 0.16);
+  color: #d9fff7;
+}
+
+.trade-asset-note {
+  margin: 0 0 8px;
+}
+
 .quick-amounts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
