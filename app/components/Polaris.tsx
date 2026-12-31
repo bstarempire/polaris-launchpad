@@ -231,10 +231,6 @@ function TabIcon({ name }: { name: string }) {
 export function AppFooter() {
   return (
     <footer className="app-footer">
-      <div className="app-footer-about">
-        <b>Polaris Pad</b>
-        <span>Launches rise from the dark. A no-code token launchpad on GIWA Sepolia testnet. Every number is read from the chain, and missing data is shown as missing.</span>
-      </div>
       <nav aria-label="Footer">
         <Link href="/help">Help center</Link>
         <Link href="/get-started">Get started</Link>

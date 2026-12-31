@@ -1024,6 +1024,19 @@
   opacity: 0.6;
 }
 
+.live-connect {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 2px;
+}
+
+.live-connect .inline-connect {
+  margin-left: 0;
+  min-height: 38px;
+  padding: 0 18px;
+  font-size: 13px;
+}
+
 /* Trade picker extras */
 .trade-pick-note {
   margin: 0 0 10px;

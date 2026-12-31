@@ -300,7 +300,7 @@ export function OnboardingModal() {
     {
       icon: "◈",
       title: "Welcome to Polaris Pad",
-      body: "A no-code launchpad on GIWA Sepolia testnet. Create a token, trade on a bonding curve, and track your wallet.",
+      body: "A token launchpad on GIWA Sepolia testnet. Create a token, trade on a bonding curve, and track your wallet.",
     },
     {
       icon: "⬡",

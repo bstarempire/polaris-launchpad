@@ -43,7 +43,7 @@ export default function GetStartedPage() {
         <section className="launchpad-head">
           <span className="eyebrow">GET STARTED · GIWA SEPOLIA</span>
           <h1>Your first launch in four steps</h1>
-          <p>Polaris Pad is a no-code token launchpad on GIWA Sepolia testnet. Here is the full path from an empty wallet to your first trade.</p>
+          <p>Polaris Pad is a token launchpad on GIWA Sepolia testnet. Here is the full path from an empty wallet to your first trade.</p>
           <div className="launchpad-actions">
             <Link className="home-cta primary" href="/create">Create a Token</Link>
             <Link className="home-cta secondary" href="/launches">Explore Launches</Link>

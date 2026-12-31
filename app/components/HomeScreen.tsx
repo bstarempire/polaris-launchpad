@@ -16,7 +16,7 @@ const QUICK_TOOLS = [
 
 const WHY_POLARIS = [
   { glyph: "◈", title: "Real chain reads", note: "Every launch, reserve and trade comes from GIWA Sepolia. Missing data is shown as missing, never as a sample number." },
-  { glyph: "✦", title: "No-code launch", note: "Create a token in four short steps. Add a name, symbol, supply and optional links. Confirm in your wallet." },
+  { glyph: "✦", title: "Simple launch", note: "Create a token in four short steps. Add a name, symbol, supply and optional links. Confirm in your wallet." },
   { glyph: "✦", title: "Built-in bonding curve", note: "A V4 curve sets the price from real reserves. It graduates when it reaches the migration target." },
   { glyph: "◉", title: "Clear before you sign", note: "Each trade shows a live quote, the curve fee and a price impact warning before the wallet prompt." },
 ] as const;
