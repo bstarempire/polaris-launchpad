@@ -16,7 +16,6 @@ import {
   planERC20Approvals,
 } from "@ammora-protocol/sdk";
 import {
-  encodeFunctionData,
   formatUnits,
   getAddress,
   isAddress,
@@ -30,7 +29,6 @@ import {
   Progress,
   TOKENS,
   TokenMark,
-  WETH_ADDRESS,
   WalletContext,
 } from "../../../components/Polaris";
 import {
@@ -41,7 +39,7 @@ import {
 } from "../../../../lib/live/giwa";
 import { Address as AddressControl, StatusBadge } from "../../../components/ui";
 import CandleChart from "../../../components/CandleChart";
-import { DetailSkeleton, EmptyState, LoadingNote, RiskNote, rememberRecentToken } from "../../../components/States";
+import { DetailSkeleton, EmptyState, LoadingNote, rememberRecentToken } from "../../../components/States";
 
 type LiveLaunch = {
   status: "ready" | "blocked";
@@ -111,16 +109,7 @@ type TradeReview = {
   baseForQuote: boolean;
   direction: "Buy" | "Sell";
   slippageBps: number;
-  // Native ETH mode: wrap ETH to WETH before a buy, or unwrap WETH to ETH after a sell.
-  ethMode: boolean;
-  wrapAmount: bigint;
 };
-
-/** Minimal WETH interface for wrapping native ETH and unwrapping WETH. */
-const WETH_ABI = [
-  { type: "function", name: "deposit", stateMutability: "payable", inputs: [], outputs: [] },
-  { type: "function", name: "withdraw", stateMutability: "nonpayable", inputs: [{ name: "amount", type: "uint256" }], outputs: [] },
-] as const;
 
 type QuoteResponse = {
   status: "ready" | "blocked";
@@ -154,7 +143,6 @@ type QuoteResponse = {
 
 function sameReviewedQuote(left: TradeReview, right: TradeReview) {
   return left.direction === right.direction
-    && left.ethMode === right.ethMode
     && left.inputToken.toLowerCase() === right.inputToken.toLowerCase()
     && left.amountIn === right.amountIn
     && left.deadline === right.deadline
@@ -289,7 +277,7 @@ function DemoTokenDetail({ token }: { token: (typeof TOKENS)[number] }) {
           <div className="chart-toolbar"><div>{["1m","5m","1h","4h","1D"].map((item,i)=><button className={i===2?"active":""} key={item}>{item}</button>)}</div><span>DEMO · illustrative candles</span></div>
           <div className="chart" ref={chartRef}/>
         </div>
-        <div className="research-tabs">{["Chart","Trades","Holders","About","Releases"].map(item=><button key={item} className={tab===item?"active":""} onClick={()=>setTab(item)}>{item}</button>)}</div>
+        <div className="research-tabs">{["Chart","Trades","About","Releases"].map(item=><button key={item} className={tab===item?"active":""} onClick={()=>setTab(item)}>{item}</button>)}</div>
       <div className="research-content">
         {tab==="Chart" ? <p className="panel-note">Candles above are illustrative. This demo record has no on-chain trade history.</p>
           : tab==="About" ? <div className="about-grid"><div><span>Quote asset</span><b>WETH · sample data</b></div><div><span>Sample market cap</span><b>{token.cap}</b></div><div><span>Sample 24h volume</span><b>{token.volume}</b></div><div><span>Curve status</span><b>{token.phase} · sample</b></div></div>
@@ -327,27 +315,8 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
   const [quoteState, setQuoteState] = useState<"idle" | "loading" | "ready" | "blocked">("idle");
   const [quoteError, setQuoteError] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
-  // WETH is the curve quote asset. ETH mode wraps ETH before a buy and unwraps WETH after a sell.
-  const [assetMode, setAssetMode] = useState<"WETH" | "ETH">("WETH");
-  const [nativeBalance, setNativeBalance] = useState<bigint | null>(null);
   // Only trust a quote for the side that is selected now. A quote for the other side shows the wrong balance.
   const currentQuote = quote && quote.side === side.toLowerCase() ? quote : null;
-  const quoteIsWeth = launch?.quoteToken.symbol === "WETH";
-  const ethMode = quoteIsWeth && assetMode === "ETH";
-
-  // Native ETH balance for the wallet, refreshed after wraps, unwraps and trades.
-  useEffect(() => {
-    if (!wallet.address || wallet.chainId !== GIWA_CHAIN_ID) {
-      setNativeBalance(null);
-      return;
-    }
-    let active = true;
-    const client = createGiwaPublicClient();
-    client.getBalance({ address: getAddress(wallet.address) })
-      .then((value) => { if (active) setNativeBalance(value); })
-      .catch(() => { if (active) setNativeBalance(null); });
-    return () => { active = false; };
-  }, [wallet.address, wallet.chainId, reloadKey]);
 
   // Save this token so the Trade picker can show it under Recent.
   useEffect(() => {
@@ -424,9 +393,7 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
   }, [launch, tokenAddress, side, amount, slippageBps, wallet.address, reloadKey]);
 
   function usePercent(percent: number) {
-    const balanceText = side === "Buy" && ethMode
-      ? (nativeBalance !== null ? formatUnits(nativeBalance, 18) : "")
-      : currentQuote?.inputBalanceText;
+    const balanceText = currentQuote?.inputBalanceText;
     if (!balanceText) {
       setMessageTone("error");
       setMessage("Connect a wallet on GIWA Sepolia to read your balance.");
@@ -435,7 +402,7 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
     const value = (Number(balanceText) * percent) / 100;
     if (!Number.isFinite(value) || value <= 0) {
       setMessageTone("error");
-      setMessage(`The wallet holds no ${side === "Buy" ? (ethMode ? "ETH" : launch?.quoteToken.symbol ?? "input") : launch?.token.symbol ?? "token"} balance to use.`);
+      setMessage(`The wallet holds no ${side === "Buy" ? launch?.quoteToken.symbol ?? "input" : launch?.token.symbol ?? "token"} balance to use.`);
       return;
     }
     const decimals = Math.min(8, currentQuote?.inputDecimals ?? 8);
@@ -494,17 +461,7 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
     ]);
     const amountIn = parseUnits(amountText, inputDecimals);
     if (amountIn <= BigInt(0)) throw new Error("Enter an amount greater than zero.");
-    // In ETH mode a buy wraps ETH to WETH first. Only the shortfall gets wrapped.
-    let wrapAmount = BigInt(0);
-    if (direction === "Buy" && ethMode) {
-      if (balance < amountIn) wrapAmount = amountIn - balance;
-      const native = await publicClient.getBalance({ address: account });
-      if (native < wrapAmount) {
-        throw new Error(`Insufficient ETH balance. You need ${formatRaw(wrapAmount, 18)} ETH to wrap for this buy.`);
-      }
-    } else if (balance < amountIn) {
-      throw new Error(`Insufficient ${inputSymbol} balance for this exact input.`);
-    }
+    if (balance < amountIn) throw new Error(`Insufficient ${inputSymbol} balance for this exact input.`);
 
     const block = await publicClient.getBlock({ blockTag: "latest" });
     const deadline = reviewedDeadline ?? block.timestamp + BigInt(300);
@@ -543,8 +500,6 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
       baseForQuote,
       direction,
       slippageBps: bps,
-      ethMode,
-      wrapAmount,
     };
   }
 
@@ -658,20 +613,10 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
       }
       const publicClient = createGiwaPublicClient();
       const account = getAddress(wallet.address);
-      // ETH buy: wrap the shortfall to WETH first. The WETH allowance is still an exact ERC-20 approval.
-      if (fresh.ethMode && !fresh.baseForQuote && fresh.wrapAmount > BigInt(0)) {
-        setMessage(`Confirm wrapping ${formatRaw(fresh.wrapAmount, 18)} ETH to WETH in your wallet.`);
-        await sendAndVerify({
-          to: WETH_ADDRESS,
-          data: encodeFunctionData({ abi: WETH_ABI, functionName: "deposit" }),
-          value: fresh.wrapAmount,
-        }, account);
-      }
       const approvals = await planERC20Approvals(publicClient, account, fresh.plan.approvalRequirements);
       if (approvals.some((item) => item.transactions.length > 0)) {
         setReview(fresh);
         setMessage("The exact input allowance is insufficient. Approve it, then prepare a fresh quote.");
-        if (fresh.ethMode && fresh.wrapAmount > BigInt(0)) setReloadKey((key) => key + 1);
         return;
       }
       setMessage("Review the transaction details in your wallet and confirm to submit.");
@@ -688,25 +633,6 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
         throw new Error(`Receipt ${hash} did not reconcile to the reviewed input. Do not resubmit; inspect the transaction receipt.`);
       }
       setUnresolvedTransaction(false);
-      if (fresh.ethMode && fresh.baseForQuote) {
-        // ETH sell: the curve paid WETH to this wallet. Unwrap that exact output to native ETH.
-        try {
-          setMessage("Sell confirmed on the curve. Confirm the WETH to ETH unwrap in your wallet to receive ETH.");
-          await sendAndVerify({
-            to: WETH_ADDRESS,
-            data: encodeFunctionData({ abi: WETH_ABI, functionName: "withdraw", args: [result.amountOut] }),
-          }, account);
-          setUnresolvedTransaction(false);
-          setReview(null);
-          setMessageTone("ok");
-          setMessage(`Confirmed sell receipt · ${formatRaw(result.amountOut, fresh.outputDecimals)} ETH.`);
-        } catch (unwrapError) {
-          setMessageTone("error");
-          setMessage(`Sell confirmed, and ${formatRaw(result.amountOut, fresh.outputDecimals)} WETH is in your wallet. The unwrap to ETH did not complete: ${unwrapError instanceof Error ? unwrapError.message : "wallet unwrap failed"}. Check the transaction before any further action.`);
-        }
-        setReloadKey((key) => key + 1);
-        return;
-      }
       setReview(null);
       setMessageTone("ok");
       setMessage(`Confirmed ${fresh.direction.toLowerCase()} receipt · ${formatRaw(result.amountOut, fresh.outputDecimals)} ${fresh.outputSymbol}.`);
@@ -758,18 +684,17 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
     : 0;
   const progressLabel = launch && migrationTargetRaw > BigInt(0) ? `${curveProgress.toFixed(1)}% of target` : "Target not in Config";
   const pendingApproval = review?.approvalPlans.some((item) => item.transactions.length > 0) ?? false;
-  const nativeBalanceText = nativeBalance !== null ? formatRaw(nativeBalance, 18, 8) : "";
-  const walletBalanceReady = side === "Buy" && ethMode ? nativeBalance !== null : currentQuote?.inputBalanceText !== undefined;
-  const walletBalanceText = side === "Buy" && ethMode ? nativeBalanceText : currentQuote?.inputBalanceText ?? "";
-  const balanceReady = walletBalanceReady;
-  const balanceIsZero = balanceReady && Number(walletBalanceText || "0") === 0;
+  const balanceReady = currentQuote?.inputBalanceText !== undefined;
+  const balanceIsZero = balanceReady && Number(currentQuote?.inputBalanceText ?? "0") === 0;
   // New launches put the whole supply in the curve, so a creator wallet often holds 0 tokens.
   const supplyIsInCurve = Boolean(launch && BigInt(launch.baseReserve) > BigInt(0) && launch.totalSupply && BigInt(launch.baseReserve) >= BigInt(launch.totalSupply));
-  const balanceSymbol = side === "Buy" && ethMode ? "ETH" : currentQuote?.inputSymbol ?? (side === "Buy" ? launch?.quoteToken.symbol : launch?.token.symbol) ?? "token";
-  const outputDisplaySymbol = side === "Sell" && ethMode ? "ETH" : currentQuote?.outputSymbol ?? "";
-  if (loadState === "loading") return <DetailSkeleton />;
+  const balanceSymbol = currentQuote?.inputSymbol ?? (side === "Buy" ? launch?.quoteToken.symbol : launch?.token.symbol) ?? "token";
+  if (loadState === "loading") return <DetailSkeleton onRetry={() => setReloadKey((key) => key + 1)} />;
   return <div className="page detail-page">
-    {loadState==="blocked"?<div className="live-status blocked"><b>Live token unavailable</b><p>{loadError}</p><p>No DEMO token or trade target was substituted.</p><button className="secondary-button" onClick={()=>setReloadKey(key=>key+1)}>Retry live read</button></div>:launch&&<>
+    {loadState==="blocked"?<EmptyState icon="⚠" tone="blocked" title="Live token unavailable" body={<>{loadError} No DEMO token or trade target was substituted.</>}>
+      <button className="home-cta primary" onClick={()=>setReloadKey(key=>key+1)}>Retry live read</button>
+      <Link className="home-cta secondary" href="/trade">Back to list</Link>
+    </EmptyState>:launch&&<>
       <div className="detail-head">
         <div className="identity">
           <span className="token-mark launch-mark"><i>{launch.token.symbol.slice(0,1)}</i></span>
@@ -810,10 +735,6 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
             <p className="panel-note">Each row is decoded from a curve Swap event{launch.tradesCoveredFromBlock?` inside blocks ${launch.tradesCoveredFromBlock}–${launch.tradesCoveredToBlock ?? launch.stateBlock}`:""}. {launch.tradesComplete===false?"The scan does not reach the head block yet, so newer trades may be missing.":"The scan reaches the head block."}</p>
           </div>
           <div className="detail-card">
-            <h3>Holders</h3>
-            <p className="panel-note">Polaris has no holder index for GIWA Sepolia yet, so no holder list or holder count is shown. Token balances of any wallet are real chain reads on the Portfolio tab.</p>
-          </div>
-          <div className="detail-card">
             <h3>Curve state</h3>
             <div className="info-grid">
               <div><span>Curve status</span><b>{launch.curveStatusLabel} ({launch.curveStatus})</b></div>
@@ -847,57 +768,40 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
           <button type="button" className="trade-panel-toggle" onClick={()=>setPanelOpen(!panelOpen)} aria-expanded={panelOpen} aria-controls="trade-panel-body">{panelOpen?"Hide trade":"Show trade"}</button>
         </div>
         <div className="trade-panel-body" id="trade-panel-body">
-        {quoteIsWeth && (
-          <div className="trade-asset-row">
-            <span>{side === "Buy" ? "Pay with" : "Receive"}</span>
-            <div className="trade-asset-toggle" role="group" aria-label={side === "Buy" ? "Choose the asset you pay with" : "Choose the asset you receive"}>
-              {(["WETH", "ETH"] as const).map((item) => (
-                <button type="button" key={item} className={assetMode === item ? "active" : ""} aria-pressed={assetMode === item} onClick={() => { setAssetMode(item); setReview(null); setMessage(""); }}>{item}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        {ethMode && (
-          <p className="panel-note trade-asset-note">
-            {side === "Buy"
-              ? "Polaris wraps your ETH to WETH for the curve trade. The wallet can ask for a wrap, an approval and the trade."
-              : "The curve pays WETH. Polaris then unwraps the WETH to native ETH in your wallet."}
-          </p>
-        )}
-        <label>Amount <small>{side==="Buy" ? (ethMode ? "ETH" : launch.quoteToken.symbol) : launch.token.symbol} · balance {balanceReady ? `${formatCompact(walletBalanceText)} ${balanceSymbol}` : wallet.address ? (quoteState === "blocked" && !ethMode ? "balance unavailable" : "reading balance") : "connect wallet"}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
+        <label>Amount <small>{side==="Buy"?launch.quoteToken.symbol:launch.token.symbol} · balance {balanceReady ? `${formatCompact(currentQuote?.inputBalanceText)} ${balanceSymbol}` : wallet.address ? (quoteState === "blocked" ? "balance unavailable" : "reading balance") : "connect wallet"}</small><input value={amount} onChange={event=>{setAmount(event.target.value);setReview(null);setMessage("")}} placeholder="0.00" inputMode="decimal"/></label>
         <div className="quick-amounts">{([25,50,100] as const).map(percent=><button type="button" key={percent} onClick={()=>usePercent(percent)}>{percent}%</button>)}</div>
+        {!amount.trim() && <p className="trade-helper">Enter an amount to read a live quote from the curve. Polaris shows the estimated receive, fee and price impact before any wallet action. You can also use 25%, 50% or 100% of your wallet balance.</p>}
         {wallet.address && launch && (
           <div className={`trade-balance-note${balanceIsZero ? " zero" : ""}`} role="status" aria-live="polite">
             <span>Your wallet balance</span>
-            <b>{balanceReady ? `${formatCompact(walletBalanceText)} ${balanceSymbol}` : quoteState === "blocked" && !ethMode ? "Unavailable" : "Reading…"}</b>
+            <b>{balanceReady ? `${formatCompact(currentQuote?.inputBalanceText)} ${balanceSymbol}` : quoteState === "blocked" ? "Unavailable" : "Reading…"}</b>
             {balanceIsZero && (
               <p>
                 {side === "Sell"
                   ? supplyIsInCurve
                     ? `This wallet holds 0 ${balanceSymbol}. The full ${formatCompact(launch.totalSupplyText)} ${balanceSymbol} supply is in the curve. Buy ${balanceSymbol} on this page to get tokens, or switch to a wallet that holds ${balanceSymbol}.`
                     : `This wallet holds 0 ${balanceSymbol}. Buy ${balanceSymbol} first, or switch to a wallet that holds it.`
-                  : `This wallet holds 0 ${balanceSymbol}. Add ${balanceSymbol} to this wallet before you buy.`}
+                  : `This wallet holds 0 ${balanceSymbol}. Add WETH to this wallet before you buy.`}
               </p>
             )}
-            {quoteState === "blocked" && !ethMode && (
+            {quoteState === "blocked" && (
               <p>The balance could not be read from GIWA Sepolia right now. Check your connection, then try again.</p>
             )}
           </div>
         )}
         <div className="slippage-row"><span>Slippage</span>{([["0.5%",50],["1%",100],["2%",200]] as const).map(([label,bps])=><button type="button" key={bps} className={slippageBps===bps?"active":""} aria-pressed={slippageBps===bps} onClick={()=>{setSlippageBps(bps);setReview(null);setMessage("")}}>{label}</button>)}</div>
         <div className="quote-lines">
-          <span>{side==="Buy"?"Estimated tokens received":`Estimated ${outputDisplaySymbol || launch.quoteToken.symbol} received`}<b>{currentQuote?.quote?`${formatCompact(currentQuote.quote.amountOutText)} ${outputDisplaySymbol}`:amount.trim()?"Waiting for quote":"Enter an amount"}</b></span>
-          <span>Minimum receive · {(slippageBps/100).toFixed(slippageBps%100===0?0:1)}% slippage<b>{currentQuote?.quote?`${formatCompact(currentQuote.quote.minimumAmountOutText)} ${outputDisplaySymbol}`:"Set by quote"}</b></span>
-          <span>Price impact<b>{currentQuote?.priceImpactPct===null||currentQuote?.priceImpactPct===undefined?"Set by quote":`${currentQuote.priceImpactPct.toFixed(2)}%`}</b></span>
+          <span>{side==="Buy"?"Estimated tokens received":`Estimated ${launch.quoteToken.symbol} received`}<b>{currentQuote?.quote?`${formatCompact(currentQuote.quote.amountOutText)} ${currentQuote.outputSymbol??""}`:amount.trim()?quoteState==="loading"?"Reading live quote…":"Waiting for quote":"Enter an amount"}</b></span>
+          <span>Minimum receive · {(slippageBps/100).toFixed(slippageBps%100===0?0:1)}% slippage<b>{currentQuote?.quote?`${formatCompact(currentQuote.quote.minimumAmountOutText)} ${currentQuote.outputSymbol??""}`:"Set by quote"}</b></span>
+          <span>Price impact<b className={currentQuote?.priceImpactWarning?"impact-high":undefined}>{currentQuote?.priceImpactPct===null||currentQuote?.priceImpactPct===undefined?"Set by quote":`${currentQuote.priceImpactPct.toFixed(2)}%${currentQuote.priceImpactWarning?" · High":""}`}</b></span>
           <span>Curve fee<b>{currentQuote?.quote?`${formatCompact(currentQuote.quote.feeText)} ${currentQuote.inputSymbol??""}`:"Set by quote"}</b></span>
         </div>
-        {quoteState==="loading"&&<LoadingNote label="Reading a live quote from the GIWA curve…" />}
+        {amount.trim()&&quoteState==="loading"&&!busy&&<LoadingNote label="Reading a live quote from the GIWA curve…" onRetry={()=>setReloadKey(key=>key+1)} />}
         {quoteState!=="loading"&&quoteError&&<div className="live-status blocked" role="alert">{quoteError}</div>}
         {currentQuote?.quote?.note&&<p className="panel-note">{currentQuote.quote.note}</p>}
         {!launch.tradeCandidate&&<div className="live-status blocked">{launch.executionReason||"Live trading is disabled for this curve state."}</div>}
         {!wallet.address||wallet.chainId!==GIWA_CHAIN_ID?<div className="live-status">Connect a wallet on GIWA Sepolia (chain 91342) to prepare and confirm a live trade. {!wallet.address&&<button type="button" className="inline-connect" onClick={()=>wallet.connect()} disabled={wallet.connecting}>{wallet.connecting?"Connecting…":"Connect wallet"}</button>}</div>:null}
         {currentQuote?.priceImpactWarning&&<div className="impact-warning" role="alert"><span className="impact-icon" aria-hidden="true">!</span><div><b>High price impact: {currentQuote.priceImpactPct?.toFixed(2)}%</b><p>This order moves the price by more than the {currentQuote.impactWarningPct??5}% warning level. Reduce the amount before you confirm. The trade is not blocked, but you may get much fewer tokens than the spot price suggests.</p></div></div>}
-        <RiskNote context="A trade is final once the wallet confirms it. Check the quote, fee and price impact first." />
         {busy&&<LoadingNote label="Checking the curve, balance and allowance on GIWA Sepolia. Confirm any wallet prompt that opens." />}
         <button className="review-button" onClick={()=>void prepareReview()} disabled={!launch.tradeCandidate||!wallet.address||wallet.chainId!==GIWA_CHAIN_ID||busy||unresolvedTransaction||!amount.trim()||(quoteState==="ready"&&!currentQuote?.quote)} aria-busy={busy}>{busy?"Preparing…":`Confirm ${side}`}</button>
         {unresolvedTransaction&&<div className="live-status blocked">A transaction outcome is unresolved or its receipt did not reconcile. No further trade or approval is allowed in this view. Check the transaction hash before proceeding.</div>}
@@ -909,7 +813,7 @@ function LiveTokenInner({ tokenAddress }: { tokenAddress: Address }) {
 Curve: ${launch.curveAddress}
 Recipient: ${wallet.address}
 Direction: ${review.direction} · ${review.inputSymbol} → ${review.outputSymbol}
-${review.ethMode ? (review.baseForQuote ? `Unwrap after sell: ${formatRaw(review.plan.quote.amountOut, review.outputDecimals)} WETH to ETH\n` : `Wrap before buy: ${formatRaw(review.wrapAmount, 18)} ETH to WETH\n`) : ""}Exact input: ${formatRaw(review.amountIn,review.inputDecimals)} ${review.inputSymbol}
+Exact input: ${formatRaw(review.amountIn,review.inputDecimals)} ${review.inputSymbol}
 Expected output: ${formatRaw(review.plan.quote.amountOut,review.outputDecimals)} ${review.outputSymbol}
 Minimum output: ${formatRaw(review.plan.quote.minimumAmountOut,review.outputDecimals)} ${review.outputSymbol}
 Fee: ${formatRaw(review.plan.quote.fee,review.inputDecimals)} ${review.inputSymbol}

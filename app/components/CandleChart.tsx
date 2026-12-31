@@ -9,6 +9,7 @@ import {
   createSeriesMarkers,
 } from "lightweight-charts";
 import type { IChartApi, ISeriesApi, UTCTimestamp } from "lightweight-charts";
+import { EmptyState, LoadingNote } from "./States";
 
 type Candle = {
   time: number;
@@ -67,7 +68,13 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
   const [style, setStyle] = useState<"candles" | "line">("candles");
   const [data, setData] = useState<CandleResponse | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "blocked">("loading");
+  const [retrying, setRetrying] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+
+  function retry() {
+    setRetrying(true);
+    setReloadKey((key) => key + 1);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,6 +95,8 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
         if (controller.signal.aborted) return;
         setData({ status: "blocked", reason: error instanceof Error ? error.message : "Candles could not be read." });
         setState("blocked");
+      } finally {
+        if (!controller.signal.aborted) setRetrying(false);
       }
     }
     void load();
@@ -197,14 +206,39 @@ export default function CandleChart({ token, quoteSymbol }: { token: string; quo
       <div>{INTERVALS.map((item) => <button key={item} className={interval === item ? "active" : ""} onClick={() => setIntervalValue(item)}>{item}</button>)}</div>
       <div>{(["candles", "line"] as const).map((item) => <button key={item} className={style === item ? "active" : ""} onClick={() => setStyle(item)}>{item === "candles" ? "Candles" : "Line"}</button>)}</div>
     </div>
-    {state === "loading" && <div className="chart-empty">Reading curve Swap logs from GIWA Sepolia…</div>}
-    {state === "blocked" && <div className="chart-empty"><b>Chart unavailable</b><p>{data?.reason}</p><button type="button" className="secondary-button" onClick={() => setReloadKey((key) => key + 1)}>Retry chart read</button></div>}
-    {state === "ready" && !hasData && <div className="chart-empty">
-      <b>No trades yet</b>
-      <p>{data?.emptyReason ?? "This curve has no indexed trade, so there is no candle to draw."}</p>
-    </div>}
-    {state === "ready" && hasData && <div className="chart" ref={containerRef}/>}
-    {state === "ready" && hasData && data?.complete === false && <div className="chart-stale" role="status">Partial data · the scan stops at block {data.coveredToBlock ?? "?"}. Newer trades are not shown yet.</div>}
+    {state === "loading" && !retrying && (
+      <div className="chart-loading">
+        <LoadingNote label="Reading curve Swap logs from GIWA Sepolia…" onRetry={retry} />
+        <div className="skeleton skeleton-chart" aria-hidden="true" />
+      </div>
+    )}
+    {(state === "blocked" || retrying) && (
+      <div className="chart-empty-state">
+        <EmptyState
+          icon="⚡"
+          tone="blocked"
+          title="Chart unavailable"
+          body={<>{data?.reason || "The chart data could not be read from GIWA Sepolia."} The curve itself is still live below.</>}
+        >
+          <button type="button" className="home-cta primary chart-retry" onClick={retry} disabled={retrying}>
+            {retrying ? <><span className="spinner" aria-hidden="true" />Retrying…</> : "Retry chart read"}
+          </button>
+        </EmptyState>
+      </div>
+    )}
+    {state === "ready" && !retrying && !hasData && (
+      <div className="chart-empty-state">
+        <EmptyState
+          icon="◌"
+          title="No trades yet"
+          body={data?.emptyReason ?? "This curve has no indexed trade, so there is no candle to draw. The chart will fill when the first trade happens."}
+        >
+          <button type="button" className="home-cta secondary" onClick={() => setReloadKey((key) => key + 1)}>Check again</button>
+        </EmptyState>
+      </div>
+    )}
+    {state === "ready" && !retrying && hasData && <div className="chart" ref={containerRef}/>}
+    {state === "ready" && !retrying && hasData && data?.complete === false && <div className="chart-stale" role="status">Partial data · the scan stops at block {data.coveredToBlock ?? "?"}. Newer trades are not shown yet.</div>}
     {state === "ready" && <p className="panel-note chart-note">
       {`${data?.tradeCount ?? 0} trade${(data?.tradeCount ?? 0) === 1 ? "" : "s"} in the scanned range (blocks ${data?.coveredFromBlock ?? "?"}–${data?.coveredToBlock ?? "?"}). Volume bars are ${data?.symbol ?? ""} amounts. Prices are ${quoteSymbol} per ${data?.symbol ?? "token"} from realized trades.`}
       {data?.complete === false ? ` The scan stops at block ${data?.coveredToBlock ?? "?"}; newer trades are not shown yet.` : ""}

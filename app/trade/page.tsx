@@ -6,7 +6,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { AppShell } from "../components/Polaris";
 import { type LiveLaunchRecord } from "../components/TokenCard";
 import { TokenTradeContent } from "../launch/[chainId]/[token]/page";
-import { CardSkeletons, EmptyState, LoadingNote, RiskNote, readRecentTokens } from "../components/States";
+import { CardSkeletons, EmptyState, LoadingNote, readRecentTokens } from "../components/States";
 import { isAddress } from "viem";
 
 type LaunchResponse = {
@@ -37,8 +37,8 @@ function PickCard({ launch, progress }: { launch: LiveLaunchRecord; progress?: n
     <Link className="trade-pick-card" href={`/trade?token=${launch.address}`}>
       <span className={`launch-logo${isLive ? " live" : ""}`} aria-hidden="true">{symbol.slice(0, 2)}</span>
       <span className="trade-pick-text">
-        <b>{launch.name ?? "Name unavailable"}</b>
-        <small>{symbol} · {isLive ? "Active curve" : launch.curveStatusLabel ?? "Curve status not read"} · {spotText(launch)}</small>
+        <b>{launch.name ?? "Name unavailable"}<em>{symbol}</em></b>
+        <small><span className={`trade-pick-status${isLive ? " live" : ""}`}>{isLive ? "Live curve" : launch.curveStatusLabel ?? "Curve status not read"}</span> {spotText(launch)}</small>
       </span>
       {progress !== undefined && progress !== null && (
         <span className="trade-pick-progress" title="Progress to the migration target">
@@ -151,8 +151,6 @@ function TradePicker() {
         <p>Choose a live launch or load a token by its contract address. Charts, quotes and trades read from the GIWA V4 curve.</p>
       </section>
 
-      <RiskNote context="Curve prices can move by a large amount, and a large order can fill at a much worse price. Check the quote and price impact before you confirm." />
-
       <section className="detail-card trade-picker-card">
         <h3>Load by contract address</h3>
         <div className="trade-picker-form">
@@ -194,10 +192,7 @@ function TradePicker() {
         </div>
 
         {state === "loading" && (
-          <>
-            <LoadingNote label="Loading the token list from GIWA Sepolia. No sample tokens are shown." />
-            <CardSkeletons count={4} />
-          </>
+          <CardSkeletons count={4} label="Loading the token list from GIWA Sepolia. No sample tokens are shown." onRetry={() => setReloadKey((key) => key + 1)} />
         )}
         {state === "blocked" && (
           <EmptyState icon="⚠" tone="blocked" title="Launch index unavailable" body={`${error} Retry to load the token list.`}>
@@ -224,8 +219,8 @@ function TradePicker() {
         )}
         {state === "ready" && recentEntries.length > 0 && (
           <div className="trade-pick-group trade-recent-group">
-            <h3>Recent on this device</h3>
-            <p className="panel-note">Tokens you opened on this device. Progress bars use the same live curve reads as the full list.</p>
+            <h3>Recently viewed</h3>
+            <p className="panel-note">Tokens you opened on this device, newest first. Progress bars use the same live curve reads as the full list.</p>
             <div className="trade-pick-list">
               {recentEntries.map(({ address, launch }) => launch
                 ? <PickCard launch={launch} progress={curveProgress(launch)} key={`recent-${launch.address}`} />
@@ -233,8 +228,8 @@ function TradePicker() {
                   <Link className="trade-pick-card" href={`/trade?token=${address}`} key={`recent-${address}`}>
                     <span className="launch-logo" aria-hidden="true">0x</span>
                     <span className="trade-pick-text">
-                      <b>{address.slice(0, 6)}…{address.slice(-4)}</b>
-                      <small>Not in the current index · open this contract directly</small>
+                      <b>{address.slice(0, 6)}…{address.slice(-4)}<em>0x</em></b>
+                      <small><span className="trade-pick-status">Not indexed</span> Open this contract directly</small>
                     </span>
                     <span className="trade-pick-action">Trade →</span>
                   </Link>

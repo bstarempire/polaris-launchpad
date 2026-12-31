@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 /** Polished empty state: icon, short explanation, then actions. */
@@ -28,46 +29,68 @@ export function EmptyState({
 }
 
 /** Skeleton card grid used while the launch index is scanned. */
-export function CardSkeletons({ count = 4 }: { count?: number }) {
+export function CardSkeletons({ count = 4, label, onRetry }: { count?: number; label?: string; onRetry?: () => void }) {
   return (
-    <div className="token-grid" role="status" aria-busy="true" aria-label="Scanning the launch index">
-      {Array.from({ length: count }).map((_, index) => (
-        <div className="token-card skeleton-card" key={index}>
-          <div className="skeleton-row">
-            <span className="skeleton skeleton-mark" />
-            <span className="skeleton-lines">
-              <i className="skeleton skeleton-line wide" />
-              <i className="skeleton skeleton-line narrow" />
-            </span>
+    <div className="loading-stack">
+      {label ? <LoadingNote label={label} onRetry={onRetry} /> : null}
+      <div className="token-grid" aria-hidden="true" aria-busy="true">
+        {Array.from({ length: count }).map((_, index) => (
+          <div className="token-card skeleton-card" key={index}>
+            <div className="skeleton-row">
+              <span className="skeleton skeleton-mark" />
+              <span className="skeleton-lines">
+                <i className="skeleton skeleton-line wide" />
+                <i className="skeleton skeleton-line narrow" />
+              </span>
+            </div>
+            <i className="skeleton skeleton-line full" />
+            <div className="skeleton-row">
+              <i className="skeleton skeleton-line half" />
+              <i className="skeleton skeleton-line half" />
+            </div>
+            <i className="skeleton skeleton-bar" />
+            <div className="skeleton-row">
+              <i className="skeleton skeleton-button" />
+              <i className="skeleton skeleton-button" />
+            </div>
           </div>
-          <i className="skeleton skeleton-line full" />
-          <div className="skeleton-row">
-            <i className="skeleton skeleton-line half" />
-            <i className="skeleton skeleton-line half" />
-          </div>
-          <i className="skeleton skeleton-bar" />
-          <div className="skeleton-row">
-            <i className="skeleton skeleton-button" />
-            <i className="skeleton skeleton-button" />
-          </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
 
-/** Loading line with shimmer, for short reads. */
-export function LoadingNote({ label }: { label: string }) {
+/** True after an active read waits longer than the slow-network threshold (~10s). */
+export function useSlowLoading(active: boolean, delayMs = 10000) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlow(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [active, delayMs]);
+  return slow;
+}
+
+/** Loading line with spinner. Adds a slow-network note and Refresh button after ~10s. */
+export function LoadingNote({ label, onRetry }: { label: string; onRetry?: () => void }) {
+  const slow = useSlowLoading(true);
   return (
-    <div className="loading-note" role="status" aria-busy="true">
+    <div className="loading-note" role="status" aria-busy="true" aria-live="polite">
       <span className="spinner" aria-hidden="true" />
-      <span>{label}</span>
+      <span className="loading-note-text">{slow ? "Network is slow, still loading…" : label}</span>
+      {slow && onRetry ? (
+        <button type="button" className="loading-refresh" onClick={onRetry}>Refresh</button>
+      ) : null}
     </div>
   );
 }
 
 /** Subtle fixed toast that appears only when a GIWA read or write takes a while. */
 export function RpcActivityToast() {
+  const pathname = usePathname();
   const [show, setShow] = useState(false);
   const [label, setLabel] = useState("Reading from GIWA Sepolia…");
 
@@ -117,7 +140,8 @@ export function RpcActivityToast() {
     };
   }, []);
 
-  if (!show) return null;
+  // Trade pages show their own single loading progress. Do not stack a second one.
+  if (!show || pathname.startsWith("/trade")) return null;
   return (
     <div className="rpc-toast" role="status" aria-live="polite">
       <span className="spinner" aria-hidden="true" />
@@ -127,9 +151,10 @@ export function RpcActivityToast() {
 }
 
 /** Skeleton for the token detail and trade pages. */
-export function DetailSkeleton() {
+export function DetailSkeleton({ onRetry }: { onRetry?: () => void }) {
   return (
     <div className="page detail-page" role="status" aria-busy="true" aria-label="Reading the token from GIWA Sepolia">
+      <LoadingNote label="Reading the token, curve and trades from GIWA Sepolia. No sample token is shown." onRetry={onRetry} />
       <div className="detail-head skeleton-head">
         <div className="skeleton-row">
           <span className="skeleton skeleton-mark" />
@@ -156,7 +181,6 @@ export function DetailSkeleton() {
           <i className="skeleton skeleton-button full" />
         </aside>
       </div>
-      <p className="loading-caption">Reading the token, curve and trades from GIWA Sepolia. No sample token is shown.</p>
     </div>
   );
 }
