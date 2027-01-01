@@ -8,7 +8,7 @@ import DeploymentSetup from "./DeploymentSetup";
 import CreateWizard from "./CreateWizard";
 import { resetCreateDraft, SUPPLY_PRESETS, TOKEN_DECIMALS, useCreateDraft, VESTING_OPTIONS } from "./CreateFlow";
 import { artworkFileProblem, uploadArtwork, uploadMetadata } from "./upload";
-import { createGiwaPublicClient, GIWA_CHAIN_ID } from "../../lib/live/giwa";
+import { createGiwaPublicClient, GIWA_CHAIN_ID, GIWA_RPC } from "../../lib/live/giwa";
 
 const operatorTabChangeEvent = "polaris-operator-tab-change";
 
@@ -517,7 +517,7 @@ function GraduationSetup({graduation,selectGraduation}:{graduation:string,select
            chainId:"0x164ce",
            chainName:"GIWA Sepolia",
            nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},
-           rpcUrls:["https://sepolia-rpc.giwa.io"],
+           rpcUrls:[GIWA_RPC],
            blockExplorerUrls:["https://sepolia-explorer.giwa.io"],
          }]});
        }

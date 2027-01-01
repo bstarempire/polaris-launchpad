@@ -19,8 +19,9 @@ import {
 /** First block at which the GIWA V4 launch factory has code (binary search, 2026-12-29). */
 export const LAUNCH_FACTORY_DEPLOY_BLOCK = BigInt(33189037);
 export const LOG_WINDOW = BigInt(9000);
-const WINDOWS_PER_REFRESH = 30;
+const WINDOWS_PER_REFRESH = 8;
 const REFRESH_MS = 15_000;
+let backfilling = false;
 
 export const LAUNCH_CREATED_EVENT = parseAbiItem(
   "event LaunchCreated(address indexed token, address indexed curve, address indexed creator, uint256 configId, bytes32 configHash, uint16 protocolVersion, string metadataURI)",
@@ -137,19 +138,32 @@ export async function refreshLaunchIndex(): Promise<{ coverage: IndexCoverage; h
       state.highestBlock = head;
     }
 
-    // Backfill a bounded number of windows downwards per refresh.
-    let budget = WINDOWS_PER_REFRESH;
-    while (state.lowestBlock !== null && state.lowestBlock > LAUNCH_FACTORY_DEPLOY_BLOCK && budget > 0) {
-      const to = state.lowestBlock - BigInt(1);
-      const from = to - LOG_WINDOW + BigInt(1) < LAUNCH_FACTORY_DEPLOY_BLOCK
-        ? LAUNCH_FACTORY_DEPLOY_BLOCK
-        : to - LOG_WINDOW + BigInt(1);
-      await scanWindow(from, to);
-      state.lowestBlock = from;
-      budget -= 1;
-    }
-
     state.refreshedAt = Date.now();
+
+    // Backfill older windows in the background. A page request waits only for
+    // the newest window, so the Trade list and charts are never held behind
+    // dozens of historical log scans.
+    if (!backfilling && state.lowestBlock !== null && state.lowestBlock > LAUNCH_FACTORY_DEPLOY_BLOCK) {
+      backfilling = true;
+      void (async () => {
+        try {
+          let budget = WINDOWS_PER_REFRESH;
+          while (state.lowestBlock !== null && state.lowestBlock > LAUNCH_FACTORY_DEPLOY_BLOCK && budget > 0) {
+            const to = state.lowestBlock - BigInt(1);
+            const from = to - LOG_WINDOW + BigInt(1) < LAUNCH_FACTORY_DEPLOY_BLOCK
+              ? LAUNCH_FACTORY_DEPLOY_BLOCK
+              : to - LOG_WINDOW + BigInt(1);
+            await scanWindow(from, to);
+            state.lowestBlock = from;
+            budget -= 1;
+          }
+        } catch {
+          // Keep the progress already made; the next refresh tries again.
+        } finally {
+          backfilling = false;
+        }
+      })();
+    }
   }
 
   return {
@@ -181,10 +195,21 @@ export function findIndexedLaunch(token: string): IndexedLaunch | undefined {
 
 /**
  * Find the first block at which a contract has code: its deploy block.
- * A binary search needs about 26 `eth_getCode` calls and the result is cached,
+ * Each round checks several probe blocks in one batched request, so a cold
+ * lookup takes a few round trips instead of about 26. The result is cached,
  * so an unindexed launch can still be scanned from its own launch block.
  */
 const deployBlocks = new Map<string, bigint>();
+const DEPLOY_SEARCH_PROBES = 8;
+
+async function readCodeAt(
+  client: ReturnType<typeof createGiwaPublicClient>,
+  address: Address,
+  blocks: bigint[],
+): Promise<boolean[]> {
+  const codes = await Promise.all(blocks.map((blockNumber) => client.getCode({ address, blockNumber })));
+  return codes.map((code) => Boolean(code && code !== "0x"));
+}
 
 export async function findContractDeployBlock(address: Address): Promise<bigint | null> {
   const key = address.toLowerCase();
@@ -193,15 +218,34 @@ export async function findContractDeployBlock(address: Address): Promise<bigint 
   const client = createGiwaPublicClient();
   try {
     const head = await client.getBlockNumber();
-    const headCode = await client.getCode({ address, blockNumber: head });
-    if (!headCode || headCode === "0x") return null;
+    const [headHasCode] = await readCodeAt(client, address, [head]);
+    if (!headHasCode) return null;
     let low = LAUNCH_FACTORY_DEPLOY_BLOCK;
     let high = head;
     while (low < high) {
-      const middle = (low + high) / BigInt(2);
-      const code = await client.getCode({ address, blockNumber: middle });
-      if (code && code !== "0x") high = middle;
-      else low = middle + BigInt(1);
+      const span = high - low;
+      const probes: bigint[] = [];
+      if (span <= BigInt(DEPLOY_SEARCH_PROBES)) {
+        for (let block = low; block <= high; block += BigInt(1)) probes.push(block);
+      } else {
+        for (let index = 1; index <= DEPLOY_SEARCH_PROBES; index += 1) {
+          const probe = low + (span * BigInt(index)) / BigInt(DEPLOY_SEARCH_PROBES + 1);
+          if (probe > low && probe < high && !probes.includes(probe)) probes.push(probe);
+        }
+      }
+      const hasCode = await readCodeAt(client, address, probes);
+      const firstIndex = hasCode.findIndex(Boolean);
+      if (firstIndex >= 0) {
+        const firstWithCode = probes[firstIndex];
+        const previousProbe = firstIndex === 0 ? low - BigInt(1) : probes[firstIndex - 1];
+        low = previousProbe + BigInt(1);
+        high = firstWithCode;
+      } else if (span <= BigInt(DEPLOY_SEARCH_PROBES)) {
+        return null;
+      } else {
+        const lastProbe = probes[probes.length - 1] ?? low;
+        low = lastProbe + BigInt(1);
+      }
     }
     deployBlocks.set(key, low);
     return low;
@@ -232,7 +276,12 @@ const CURVE_FOR_TOKEN_ABI = [
  * The factory view `curveForToken` is authoritative and needs no index. The log
  * index is a fallback, so a token still resolves when the view read fails.
  */
+const resolvedCurves = new Map<string, TokenCurveResolution>();
+
 export async function resolveTokenCurve(token: Address): Promise<TokenCurveResolution | null> {
+  const key = token.toLowerCase();
+  const cached = resolvedCurves.get(key);
+  if (cached) return cached;
   const client = createGiwaPublicClient();
   for (const deployment of GIWA_DEPLOYMENTS) {
     try {
@@ -243,7 +292,9 @@ export async function resolveTokenCurve(token: Address): Promise<TokenCurveResol
         args: [token],
       });
       if (curve && curve !== "0x0000000000000000000000000000000000000000") {
-        return { curve: getAddress(curve.toLowerCase()), factory: deployment.factory, source: "factory-view" };
+        const resolved: TokenCurveResolution = { curve: getAddress(curve.toLowerCase()), factory: deployment.factory, source: "factory-view" };
+        resolvedCurves.set(key, resolved);
+        return resolved;
       }
     } catch {
       // Try the next deployment, then the log index.
@@ -252,12 +303,16 @@ export async function resolveTokenCurve(token: Address): Promise<TokenCurveResol
   try {
     const indexed = findIndexedLaunch(token);
     if (indexed) {
-      return { curve: indexed.curve, factory: GIWA_LAUNCH_FACTORY, source: "chain-log-index" };
+      const resolved: TokenCurveResolution = { curve: indexed.curve, factory: GIWA_LAUNCH_FACTORY, source: "chain-log-index" };
+      resolvedCurves.set(key, resolved);
+      return resolved;
     }
     await refreshLaunchIndex();
     const afterRefresh = findIndexedLaunch(token);
     if (afterRefresh) {
-      return { curve: afterRefresh.curve, factory: GIWA_LAUNCH_FACTORY, source: "chain-log-index" };
+      const resolved: TokenCurveResolution = { curve: afterRefresh.curve, factory: GIWA_LAUNCH_FACTORY, source: "chain-log-index" };
+      resolvedCurves.set(key, resolved);
+      return resolved;
     }
   } catch {
     // No resolution.

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPublicClient, formatEther, formatUnits, http } from "viem";
 import { giwaSepoliaPermissionless } from "@ammora-protocol/sdk";
-import { GIWA_RPC } from "../../lib/live/giwa";
+import { GIWA_RPC, createGiwaPublicClient } from "../../lib/live/giwa";
 import { Address, StatusBadge } from "./ui";
 import { RpcActivityToast } from "./States";
 
@@ -364,7 +364,7 @@ export function AppShell({children}:{children:React.ReactNode}) {
   async function readBalances(selectedProvider:InjectedProvider,address:string,currentChain:number){
     if(currentChain!==91342){setEthBalance("");setWethBalance("");return}
     try{
-      const client=createPublicClient({transport:http(GIWA_RPC,{timeout:12000,retryCount:1})});
+      const client=createGiwaPublicClient();
       const [eth,weth]=await Promise.all([
         client.getBalance({address:address as `0x${string}`}),
         client.readContract({address:WETH_ADDRESS,abi:ERC20_BALANCE_ABI,functionName:"balanceOf",args:[address as `0x${string}`]}),

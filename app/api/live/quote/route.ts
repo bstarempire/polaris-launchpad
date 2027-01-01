@@ -3,8 +3,7 @@ import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
 import { createGiwaPublicClient, GIWA_CHAIN_ID, LIVE_ERC20_ABI } from "../../../../lib/live/giwa";
 import { resolveTokenCurve } from "../../../../lib/live/indexer";
 import { reservePrice } from "../../../../lib/live/market";
-import { BondingCurveAdapter, loadMarket, type TokenTradingState } from "../../../../lib/live/trading";
-import type { CurveSnapshot } from "../../../../lib/live/market";
+import { BondingCurveAdapter, loadCachedMarket } from "../../../../lib/live/trading";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,20 +11,6 @@ export const maxDuration = 30;
 
 /** Price impact above this value shows a warning in the terminal. */
 const IMPACT_WARNING_PCT = 5;
-
-type MarketCache = { snapshot: CurveSnapshot; state: TokenTradingState; storedAt: number };
-const markets = new Map<string, MarketCache>();
-const MARKET_TTL_MS = 15_000;
-
-async function loadCachedMarket(token: `0x${string}`, curve: `0x${string}`) {
-  const key = token.toLowerCase();
-  const cached = markets.get(key);
-  if (cached && Date.now() - cached.storedAt < MARKET_TTL_MS) return cached;
-  const market = await loadMarket(curve, token);
-  const entry = { ...market, storedAt: Date.now() };
-  markets.set(key, entry);
-  return entry;
-}
 
 /**
  * Read-only trade quote on the authenticated GIWA V4 launch curve.
@@ -62,7 +47,7 @@ export async function GET(request: Request) {
     if (chainId !== GIWA_CHAIN_ID) {
       throw new Error(`GIWA RPC chain mismatch: expected ${GIWA_CHAIN_ID}, received ${chainId}.`);
     }
-    const { snapshot, state } = await loadCachedMarket(token, resolved.curve);
+    const { snapshot, state } = await loadCachedMarket(resolved.curve, token);
     const baseForQuote = sideText === "sell";
     const inputToken = baseForQuote ? snapshot.state.baseToken : snapshot.state.quoteToken;
     const outputToken = baseForQuote ? snapshot.state.quoteToken : snapshot.state.baseToken;

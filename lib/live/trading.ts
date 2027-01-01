@@ -141,4 +141,21 @@ export async function loadMarket(curve: Address, token: Address): Promise<Resolv
   return { snapshot, state: describeTokenState(snapshot) };
 }
 
+const marketCache = new Map<string, { market: ResolvedMarket; storedAt: number }>();
+const MARKET_CACHE_TTL_MS = 15_000;
+
+/** Short display cache so the chart, token page and quote share one curve authentication. */
+export async function loadCachedMarket(curve: Address, token: Address): Promise<ResolvedMarket> {
+  const key = `${token.toLowerCase()}:${curve.toLowerCase()}`;
+  const cached = marketCache.get(key);
+  if (cached && Date.now() - cached.storedAt < MARKET_CACHE_TTL_MS) return cached.market;
+  const market = await loadMarket(curve, token);
+  marketCache.set(key, { market, storedAt: Date.now() });
+  if (marketCache.size > 200) {
+    const oldest = marketCache.keys().next().value;
+    if (oldest) marketCache.delete(oldest);
+  }
+  return market;
+}
+
 export type CurveClient = AmmoraV4LaunchCurveClient;

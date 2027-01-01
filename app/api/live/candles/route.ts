@@ -3,7 +3,7 @@ import { getAddress, isAddress } from "viem";
 import { createGiwaPublicClient, GIWA_CHAIN_ID, LIVE_ERC20_ABI } from "../../../../lib/live/giwa";
 import { findContractDeployBlock, findIndexedLaunch, resolveTokenCurve } from "../../../../lib/live/indexer";
 import { buildCandles, readCurveTrades, reservePrice, type CandleInterval } from "../../../../lib/live/market";
-import { loadMarket } from "../../../../lib/live/trading";
+import { loadCachedMarket } from "../../../../lib/live/trading";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
       throw new Error(`GIWA RPC chain mismatch: expected ${GIWA_CHAIN_ID}, received ${chainId}.`);
     }
 
-    const { snapshot } = await loadMarket(resolved.curve, token);
+    const { snapshot } = await loadCachedMarket(resolved.curve, token);
     const [baseDecimals, quoteDecimals, quoteSymbol, baseSymbol] = await Promise.all([
       publicClient.readContract({ address: token, abi: LIVE_ERC20_ABI, functionName: "decimals" }),
       publicClient.readContract({ address: snapshot.state.quoteToken, abi: LIVE_ERC20_ABI, functionName: "decimals" }),

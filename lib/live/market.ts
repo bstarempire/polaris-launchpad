@@ -77,19 +77,29 @@ type BlockTime = { timestamp: bigint | null; storedAt: number };
 const blockTimes = new Map<string, BlockTime>();
 const BLOCK_TIME_TTL_MS = 10 * 60_000;
 
-async function readBlockTime(blockNumber: bigint): Promise<bigint | null> {
-  const key = blockNumber.toString();
-  const cached = blockTimes.get(key);
-  if (cached && Date.now() - cached.storedAt < BLOCK_TIME_TTL_MS) return cached.timestamp;
-  try {
-    const client = createGiwaPublicClient();
-    const block = await client.getBlock({ blockNumber });
-    blockTimes.set(key, { timestamp: block.timestamp, storedAt: Date.now() });
-    return block.timestamp;
-  } catch {
-    blockTimes.set(key, { timestamp: null, storedAt: Date.now() });
-    return null;
+/** Read many block timestamps in one batched round trip instead of one call per trade. */
+async function readBlockTimes(blockNumbers: bigint[]): Promise<Map<bigint, bigint | null>> {
+  const result = new Map<bigint, bigint | null>();
+  const missing: bigint[] = [];
+  const now = Date.now();
+  for (const blockNumber of new Set(blockNumbers)) {
+    const cached = blockTimes.get(blockNumber.toString());
+    if (cached && now - cached.storedAt < BLOCK_TIME_TTL_MS) result.set(blockNumber, cached.timestamp);
+    else missing.push(blockNumber);
   }
+  if (missing.length > 0) {
+    const client = createGiwaPublicClient();
+    await Promise.all(missing.map(async (blockNumber) => {
+      try {
+        const block = await client.getBlock({ blockNumber });
+        blockTimes.set(blockNumber.toString(), { timestamp: block.timestamp, storedAt: Date.now() });
+        result.set(blockNumber, block.timestamp);
+      } catch {
+        result.set(blockNumber, null);
+      }
+    }));
+  }
+  return result;
 }
 
 /**
@@ -98,32 +108,46 @@ async function readBlockTime(blockNumber: bigint): Promise<bigint | null> {
  * RPC budget. `windows` bounds the cost of one request and `complete` says
  * whether the scan reached the head block.
  */
+type CurveTradeRead = { trades: IndexedTrade[]; coveredFromBlock: string; coveredToBlock: string; complete: boolean };
+const tradeReads = new Map<string, { value: CurveTradeRead; storedAt: number }>();
+const TRADE_READ_TTL_MS = 8_000;
+
 export async function readCurveTrades(
   curve: Address,
   launchBlock: bigint,
   windows = 3,
-): Promise<{ trades: IndexedTrade[]; coveredFromBlock: string; coveredToBlock: string; complete: boolean }> {
+): Promise<CurveTradeRead> {
   if (launchBlock === null || launchBlock === undefined) {
     throw new Error("A launch block is required to read curve trades.");
   }
+  const cacheKey = `${curve.toLowerCase()}:${launchBlock.toString()}:${windows}`;
+  const cached = tradeReads.get(cacheKey);
+  if (cached && Date.now() - cached.storedAt < TRADE_READ_TTL_MS) return cached.value;
+
   const client = createGiwaPublicClient();
   const head = await client.getBlockNumber();
-  const collected: { blockNumber: bigint | null; transactionHash: Hash | null; logIndex: number | null; args: unknown }[] = [];
+  const ranges: { from: bigint; to: bigint }[] = [];
   let from = launchBlock;
   let coveredTo = launchBlock > BigInt(0) ? launchBlock - BigInt(1) : BigInt(0);
   for (let index = 0; index < windows && from <= head; index += 1) {
     const to = from + LOG_WINDOW - BigInt(1) > head ? head : from + LOG_WINDOW - BigInt(1);
-    const logs = await client.getLogs({
-      address: curve,
-      fromBlock: from,
-      toBlock: to,
-      event: CURVE_SWAP_EVENT,
-    });
+    ranges.push({ from, to });
+    coveredTo = to;
+    from = to + BigInt(1);
+  }
+
+  // The transport batches these log reads into one HTTP request.
+  const windowLogs = await Promise.all(ranges.map((range) => client.getLogs({
+    address: curve,
+    fromBlock: range.from,
+    toBlock: range.to,
+    event: CURVE_SWAP_EVENT,
+  })));
+  const collected: { blockNumber: bigint | null; transactionHash: Hash | null; logIndex: number | null; args: unknown }[] = [];
+  for (const logs of windowLogs) {
     for (const log of logs) {
       collected.push(log as unknown as (typeof collected)[number]);
     }
-    coveredTo = to;
-    from = to + BigInt(1);
   }
 
   const sorted = [...collected].sort((left, right) => {
@@ -131,6 +155,11 @@ export async function readCurveTrades(
     if (diff !== BigInt(0)) return diff > BigInt(0) ? 1 : -1;
     return (right.logIndex ?? 0) - (left.logIndex ?? 0);
   });
+
+  const blockNumbers = sorted
+    .map((log) => log.blockNumber)
+    .filter((blockNumber): blockNumber is bigint => blockNumber !== null);
+  const timestamps = await readBlockTimes(blockNumbers);
 
   const trades: IndexedTrade[] = [];
   for (const log of sorted) {
@@ -144,7 +173,7 @@ export async function readCurveTrades(
       recipient: Address;
     };
     const isBuy = !args.baseForQuote;
-    const timestamp = await readBlockTime(log.blockNumber);
+    const timestamp = timestamps.get(log.blockNumber) ?? null;
     trades.push({
       isBuy,
       baseAmount: (isBuy ? args.amountOut : args.amountIn).toString(),
@@ -158,12 +187,18 @@ export async function readCurveTrades(
     });
   }
 
-  return {
+  const value: CurveTradeRead = {
     trades,
     coveredFromBlock: launchBlock.toString(),
     coveredToBlock: coveredTo.toString(),
     complete: coveredTo >= head,
   };
+  tradeReads.set(cacheKey, { value, storedAt: Date.now() });
+  if (tradeReads.size > 200) {
+    const oldest = tradeReads.keys().next().value;
+    if (oldest) tradeReads.delete(oldest);
+  }
+  return value;
 }
 
 export type CandleInterval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d" | "24h";

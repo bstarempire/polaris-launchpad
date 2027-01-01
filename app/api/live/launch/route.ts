@@ -3,7 +3,7 @@ import { formatUnits, isAddress, getAddress } from "viem";
 import { createGiwaPublicClient, GIWA_CHAIN_ID, GIWA_LAUNCH_FACTORY, LIVE_ERC20_ABI } from "../../../../lib/live/giwa";
 import { findContractDeployBlock, findIndexedLaunch, resolveTokenCurve } from "../../../../lib/live/indexer";
 import { readCurveTrades, reservePrice } from "../../../../lib/live/market";
-import { loadMarket } from "../../../../lib/live/trading";
+import { loadCachedMarket } from "../../../../lib/live/trading";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
       }, { status: 404, headers: { "Cache-Control": "no-store" } });
     }
 
-    const { snapshot, state } = await loadMarket(resolved.curve, token);
+    const { snapshot, state } = await loadCachedMarket(resolved.curve, token);
     if (snapshot.state.configId === BigInt(6)) {
       return NextResponse.json({
         status: "blocked",
